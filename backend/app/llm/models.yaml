@@ -1,0 +1,14 @@
+# Role -> model mapping (owner: Oguz). Agents never name a model, only a role.
+# Tiering: cheap models for search/read, strong models for plan/analyse/critique.
+roles:
+  planner:  { model: claude-sonnet-5-5, fallback: claude-opus-5-5 }
+  searcher: { model: claude-haiku-5-5,  fallback: claude-sonnet-5-5 }
+  reader:   { model: claude-haiku-5-5,  fallback: claude-sonnet-5-5 }
+  analyst:  { model: claude-sonnet-5-5, fallback: claude-opus-5-5 }
+  critic:   { model: claude-sonnet-5-5, fallback: claude-opus-5-5 }
+  writer:   { model: claude-sonnet-5-5, fallback: claude-opus-5-5 }
+retry:
+  max_attempts: 3
+  base_delay_s: 0.5
+  max_delay_s: 8.0
+timeout_s: 120
