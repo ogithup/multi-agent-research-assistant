@@ -1,0 +1,170 @@
+"""Download bounded public web pages and extract their main text."""
+
+from __future__ import annotations
+
+import asyncio
+import math
+import socket
+from dataclasses import dataclass
+from ipaddress import IPv4Address, IPv6Address, IPv6Network, ip_address
+
+import httpx
+from trafilatura import extract
+
+from .base import ToolError, register_tool
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+_REDIRECT_STATUSES = {301, 302, 303, 307, 308}
+_MAX_REDIRECTS = 3
+_HTML_TYPES = {"text/html", "application/xhtml+xml"}
+_PUBLIC_IPV6_SPACE = IPv6Network("2000::/3")
+
+
+class FetchError(ToolError):
+    """The requested page could not be fetched or read safely."""
+
+
+@dataclass(frozen=True)
+class FetchResult:
+    url: str
+    text: str
+    content_type: str
+
+
+def _validate_url(url: str | httpx.URL) -> httpx.URL:
+    target = httpx.URL(url)
+    if target.scheme not in _DEFAULT_PORTS or not target.host or target.userinfo:
+        raise FetchError("Expected an absolute HTTP(S) URL without credentials")
+    if target.port is not None:  # HTTPX normalizes explicit default ports to None.
+        raise FetchError("Only standard HTTP(S) ports are allowed")
+    return target.copy_with(fragment=None)
+
+
+def _public_address(raw: str) -> IPv4Address | IPv6Address:
+    address = ip_address(raw)
+    if isinstance(address, IPv6Address):
+        if address.scope_id is not None:
+            raise FetchError("Only public server addresses are allowed")
+        if address.ipv4_mapped is not None:
+            address = address.ipv4_mapped
+        elif (
+            address not in _PUBLIC_IPV6_SPACE
+            or address.sixtofour is not None
+            or address.teredo is not None
+        ):
+            raise FetchError("Only public server addresses are allowed")
+    if not address.is_global or address.is_multicast or address.is_reserved:
+        raise FetchError("Only public server addresses are allowed")
+    return address
+
+
+async def _resolve_public_address(host: str, port: int) -> IPv4Address | IPv6Address:
+    records = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    addresses = [_public_address(str(sockaddr[0])) for *_, sockaddr in records]
+    if not addresses:
+        raise FetchError("The hostname has no usable address")
+    return addresses[0]
+
+
+async def _read_text(response: httpx.Response, max_bytes: int) -> str:
+    if response.headers.get("Content-Encoding", "identity").strip().lower() != "identity":
+        raise FetchError("Compressed responses are unsupported")
+    length = response.headers.get("Content-Length")
+    if length is not None:
+        if not length.isascii() or not length.isdecimal():
+            raise FetchError("The response has an invalid Content-Length")
+        try:
+            declared_size = int(length)
+        except ValueError:
+            raise FetchError("The response has an invalid Content-Length") from None
+        if declared_size > max_bytes:
+            raise FetchError("The response exceeds the download size limit")
+
+    body = bytearray()
+    async for chunk in response.aiter_raw():
+        if len(body) + len(chunk) > max_bytes:
+            raise FetchError("The response exceeds the download size limit")
+        body.extend(chunk)
+
+    # Hand the extractor Unicode so it cannot decompress the input a second time.
+    try:
+        return body.decode(response.encoding or "utf-8", errors="replace")
+    except LookupError:
+        return body.decode("utf-8", errors="replace")
+
+
+@register_tool("fetch")
+class FetchTool:
+    def __init__(
+        self,
+        *,
+        max_bytes: int = 1024 * 1024,
+        timeout_seconds: float = 10.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        if max_bytes <= 0 or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
+            raise ValueError("Fetch size and timeout limits must be positive and finite")
+        self._max_bytes = max_bytes
+        self._timeout = timeout_seconds
+        self._transport = transport
+
+    async def run(self, *, url: str) -> FetchResult:
+        try:
+            async with asyncio.timeout(self._timeout):
+                return await self._fetch(_validate_url(url))
+        except (TimeoutError, httpx.TimeoutException):
+            raise FetchError("The fetch deadline was exceeded") from None
+        except httpx.InvalidURL:
+            raise FetchError("The URL is invalid") from None
+        except socket.gaierror:
+            raise FetchError("The hostname could not be resolved") from None
+        except httpx.HTTPStatusError as error:
+            raise FetchError(f"The server returned HTTP {error.response.status_code}") from None
+        except httpx.RequestError:
+            raise FetchError("The page download failed") from None
+
+    async def _fetch(self, target: httpx.URL) -> FetchResult:
+        for _ in range(_MAX_REDIRECTS + 1):
+            host = target.raw_host.decode("ascii")
+            address = await _resolve_public_address(host, _DEFAULT_PORTS[target.scheme])
+            pinned_url = target.copy_with(host=str(address))
+            # A new connection per hop prevents reuse across hosts that share an IP.
+            async with (
+                httpx.AsyncClient(
+                    follow_redirects=False,
+                    timeout=self._timeout,
+                    trust_env=False,
+                    transport=self._transport,
+                ) as client,
+                client.stream(
+                    "GET",
+                    pinned_url,
+                    headers={
+                        "Host": target.netloc.decode("ascii"),
+                        "Accept": "text/html, application/xhtml+xml, text/plain",
+                        "Accept-Encoding": "identity",
+                    },
+                    extensions={"sni_hostname": host.rstrip(".")},
+                ) as response,
+            ):
+                if response.status_code in _REDIRECT_STATUSES:
+                    location = response.headers.get("Location")
+                    if not location:
+                        raise FetchError("The redirect has no destination")
+                    target = _validate_url(target.join(location))
+                    continue
+                response.raise_for_status()
+                content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
+                content_type = content_type.strip().lower()
+                if content_type not in _HTML_TYPES and content_type != "text/plain":
+                    raise FetchError("The response is not HTML or plain text")
+                text = await _read_text(response, self._max_bytes)
+            if content_type in _HTML_TYPES:
+                extracted = await asyncio.to_thread(
+                    extract, text, url=str(target), include_comments=False
+                )
+                text = extracted or ""
+            if not text.strip():
+                raise FetchError("The page contained no readable text")
+            return FetchResult(url=str(target), text=text.strip(), content_type=content_type)
+        raise FetchError("The redirect limit was exceeded")
