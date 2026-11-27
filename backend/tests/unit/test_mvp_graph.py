@@ -4,9 +4,9 @@ import pytest
 
 from app.agents.base import AgentContext
 from app.llm import FakeLLM
+from app.orchestrator import registry
 from app.orchestrator.contracts import AgentEvent, Report
 from app.orchestrator.graph import ResearchJob, run_research
-from app.orchestrator.registry import register_agent, unregister_agent
 
 
 class FakeTool:
@@ -70,17 +70,22 @@ async def test_unreachable_source_does_not_fail_job() -> None:
     assert len(final["errors"]) == 1 and final["errors"][0].agent == "reader"
 
 
-async def test_registered_writer_is_used_over_fallback() -> None:
-    @register_agent("writer")
+async def test_registered_writer_is_used_over_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     class W:
         async def run(self, state, ctx):  # type: ignore[no-untyped-def]
             return {"report": Report(markdown="from registry")}
 
-    try:
-        final = await run_research(ResearchJob("j", "u", "q"), _ctx([]))
-        assert final["report"] is not None and final["report"].markdown == "from registry"
-    finally:
-        unregister_agent("writer")
+    monkeypatch.setitem(registry._AGENTS, "writer", W)
+    final = await run_research(ResearchJob("j", "u", "q"), _ctx([]))
+    assert final["report"] is not None and final["report"].markdown == "from registry"
+
+
+async def test_fallback_writer_is_used_without_registered_writer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("app.orchestrator.graph.has_agent", lambda name: False)
+    final = await run_research(ResearchJob("j", "u", "q"), _ctx([]))
+    assert final["report"] is not None and "## Kaynakça" in final["report"].markdown
 
 
 async def test_failure_emits_failed_event() -> None:

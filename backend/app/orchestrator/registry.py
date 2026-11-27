@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from importlib import import_module
 from typing import TypeVar
 
 from app.agents.base import BaseAgent
@@ -23,7 +24,20 @@ def register_agent(name: str) -> Callable[[type[T]], type[T]]:
     return decorator
 
 
+def _discover(name: str) -> None:
+    """Import app.agents.<name>.agent so that the agent can register itself."""
+    if name in _AGENTS or not name.isidentifier():
+        return
+    package = f"app.agents.{name}"
+    try:
+        import_module(f"{package}.agent")
+    except ModuleNotFoundError as exc:
+        if exc.name not in {package, f"{package}.agent"}:
+            raise
+
+
 def get_agent(name: str) -> BaseAgent:
+    _discover(name)
     try:
         return _AGENTS[name]()
     except KeyError:
@@ -31,6 +45,7 @@ def get_agent(name: str) -> BaseAgent:
 
 
 def has_agent(name: str) -> bool:
+    _discover(name)
     return name in _AGENTS
 
 
