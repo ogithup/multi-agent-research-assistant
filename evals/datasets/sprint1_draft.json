@@ -1,0 +1,87 @@
+{
+  "dataset_name": "sprint1_eval_draft_v0",
+  "owner": "macide",
+  "description": "Sprint 1 kapsaminda hazirlanan ilk 10 referans ve alan degerlendirme sorusu.",
+  "questions": [
+    {
+      "id": "eval_01",
+      "category": "model_comparison",
+      "language": "tr",
+      "question": "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i doğruluk (LFW, IJB-C), model boyutu, FLOPs ve gecikme açısından karşılaştır; kaynak göster.",
+      "expected_metrics": ["LFW", "IJB-C", "Params", "FLOPs", "Latency"],
+      "min_sources": 5
+    },
+    {
+      "id": "eval_02",
+      "category": "model_comparison",
+      "language": "en",
+      "question": "Compare MobileFaceNet, EdgeFace, and GhostFaceNet for real-time on-device face recognition in terms of parameter count, MACs/FLOPs, and IJB-C TAR@FAR=1e-4.",
+      "expected_metrics": ["Params", "FLOPs/MACs", "IJB-C"],
+      "min_sources": 5
+    },
+    {
+      "id": "eval_03",
+      "category": "rag_retrieval",
+      "language": "tr",
+      "question": "Hibrit arama (dense vector + BM25/full-text) ile yalnızca yoğun vektör (dense-only) aramanın akademik makale soru-cevap başarımındaki farklarını güncel çalışmalara göre karşılaştır.",
+      "expected_metrics": ["Recall@k", "MRR", "NDCG"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_04",
+      "category": "architecture_tradeoff",
+      "language": "tr",
+      "question": "Çok ajanlı (multi-agent) LLM sistemlerinde merkezi orkestratör (supervisor) mimarisi ile merkeziyetsiz (swarm/handoff) mimarinin gecikme, token maliyeti ve hata toleransı açısından karşılaştırması nedir?",
+      "expected_metrics": ["Latency", "Token Cost", "Error Rate"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_05",
+      "category": "quantization",
+      "language": "en",
+      "question": "Compare AWQ, GPTQ, and SmoothQuant post-training quantization methods for 7B-8B parameter LLMs regarding perplexity degradation and inference throughput.",
+      "expected_metrics": ["Perplexity", "Throughput (tokens/s)", "VRAM"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_06",
+      "category": "security",
+      "language": "tr",
+      "question": "RAG ve web-tarayıcı ajan sistemlerinde dolaylı prompt injection saldırılarına karşı kullanılan savunma yöntemlerini ve başarı oranlarını incele.",
+      "expected_metrics": ["Attack Success Rate (ASR)", "False Positive Rate"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_07",
+      "category": "vision_transformers",
+      "language": "en",
+      "question": "Compare FastViT, EfficientFormerV2, and MobileOne architectures on ImageNet-1K top-1 accuracy and iPhone/mobile NPU latency.",
+      "expected_metrics": ["Top-1 Accuracy", "Latency (ms)", "Params"],
+      "min_sources": 5
+    },
+    {
+      "id": "eval_08",
+      "category": "database_vector",
+      "language": "tr",
+      "question": "PostgreSQL pgvector (HNSW indeksi) ile özel vektör veritabanları (Qdrant, Milvus) 1 milyon vektör ölçeğinde p95 sorgu gecikmesi ve recall açısından nasıl karşılaştırılır?",
+      "expected_metrics": ["p95 Latency", "Recall@10", "QPS"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_09",
+      "category": "llm_evaluation",
+      "language": "en",
+      "question": "What are the known biases (position bias, verbosity bias, self-enhancement) in LLM-as-a-Judge evaluation frameworks and what mitigation techniques are documented in literature?",
+      "expected_metrics": ["Human Agreement", "Bias Rate"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_10",
+      "category": "audio_speech",
+      "language": "tr",
+      "question": "Whisper-large-v3-turbo ve Faster-Whisper (CTranslate2) modellerinin Türkçe konuşma tanıma (WER) ve gerçek zamanlılık faktörü (RTF) değerlerini karşılaştır.",
+      "expected_metrics": ["WER", "RTF", "VRAM"],
+      "min_sources": 4
+    }
+  ]
+}
