@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiClient, type CreateResearchBody } from "@/lib/api/client";
@@ -41,9 +41,14 @@ export default function HomePage() {
     },
   });
 
+  // The router keeps this page mounted but hidden, and effects run again when it is shown.
+  // Remember the redirect so that coming back does not jump to the old report.
+  const openedReport = useRef<string | null>(null);
+
   useEffect(() => {
     const data = statusQuery.data;
-    if (data?.status === "completed" && data.report_id) {
+    if (data?.status === "completed" && data.report_id && openedReport.current !== data.report_id) {
+      openedReport.current = data.report_id;
       router.push(`/reports/${encodeURIComponent(data.report_id)}`);
     }
   }, [statusQuery.data, router]);

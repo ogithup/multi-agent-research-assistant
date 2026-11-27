@@ -24,8 +24,10 @@ path = Path("tests/fixtures/sources/edgeface_ghostfacenets.json")
 scenario = json.loads(path.read_text(encoding="utf-8"))
 documents_by_url = {document["url"]: document for document in scenario["documents"]}
 
+
 async def search(query: str, max_results: int = 8) -> list[dict[str, str]]:
     return scenario["search_results"][:max_results]
+
 
 web_search_run = AsyncMock(side_effect=search)
 fetch_run = AsyncMock(side_effect=lambda url: documents_by_url[url])

@@ -1,3 +1,4 @@
+import { startMocks } from "@/mocks/browser";
 import type { paths } from "./schema";
 
 export type CreateResearchBody = NonNullable<
@@ -11,8 +12,15 @@ export type ReportResponse =
   paths["/api/v1/reports/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+const USE_MOCKS =
+  process.env.NEXT_PUBLIC_ENABLE_MSW !== "false" && process.env.NODE_ENV === "development";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  // A request sent before the mock worker is ready reaches Next.js and returns 404.
+  if (USE_MOCKS) {
+    await startMocks();
+  }
+
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
