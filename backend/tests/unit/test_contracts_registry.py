@@ -26,7 +26,9 @@ def test_contracts_forbid_extra_fields() -> None:
 
 def test_cost_ledger_is_immutable_update() -> None:
     ledger = CostLedger()
-    new = ledger.add(CostEntry(role="planner", model="m", input_tokens=10, output_tokens=5, cost_usd=0.1))
+    new = ledger.add(
+        CostEntry(role="planner", model="m", input_tokens=10, output_tokens=5, cost_usd=0.1)
+    )
     assert ledger.total_usd == 0 and new.total_usd == pytest.approx(0.1)
     assert new.total_tokens == 15
 
@@ -46,7 +48,9 @@ async def test_register_agent_decorator() -> None:
         assert has_agent("dummy")
         agent = get_agent("dummy")
         assert agent.name == "dummy"
-        out = await agent.run(initial_state(job_id="j", user_id="u", question="q"), AgentContext(llm=None))  # type: ignore[arg-type]
+        out = await agent.run(
+            initial_state(job_id="j", user_id="u", question="q"), AgentContext(llm=None)
+        )  # type: ignore[arg-type]
         assert out == {"critic_rounds": 1}
     finally:
         unregister_agent("dummy")
