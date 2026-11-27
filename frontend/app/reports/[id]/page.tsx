@@ -29,7 +29,7 @@ function ReportDetail() {
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
           Rapor yüklenirken hata oluştu: {reportQuery.error.message}
         </div>
-        <Button render={<Link href="/" />} variant="outline" size="sm">
+        <Button nativeButton={false} render={<Link href="/" />} variant="outline" size="sm">
           Yeni Araştırmaya Dön
         </Button>
       </div>
@@ -50,7 +50,7 @@ function ReportDetail() {
           </div>
           <h1 className="text-2xl font-bold tracking-tight">{report.question}</h1>
         </div>
-        <Button render={<Link href="/" />} variant="outline" size="sm">
+        <Button nativeButton={false} render={<Link href="/" />} variant="outline" size="sm">
           Yeni Araştırma
         </Button>
       </div>
