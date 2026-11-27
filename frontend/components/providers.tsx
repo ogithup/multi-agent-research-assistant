@@ -16,14 +16,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
         },
       })
   );
-  const [mswReady, setMswReady] = useState(() => {
-    const shouldMock =
-      process.env.NEXT_PUBLIC_ENABLE_MSW !== "false" &&
-      process.env.NODE_ENV === "development";
-    return !shouldMock;
-  });
 
   useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
     const shouldMock =
       process.env.NEXT_PUBLIC_ENABLE_MSW !== "false" &&
       process.env.NODE_ENV === "development";
@@ -32,26 +30,23 @@ export function Providers({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    let cancelled = false;
-    import("../mocks/browser")
-      .then(({ worker }) => worker.start())
-      .then(() => {
-        if (!cancelled) setMswReady(true);
-      })
-      .catch(() => {
-        if (!cancelled) setMswReady(true);
-      });
+    async function initMsw() {
+      try {
+        const { setupWorker } = await import("msw/browser");
+        const { handlers } = await import("../mocks/handlers");
+        const worker = setupWorker(...handlers);
+        await worker.start();
+      } catch {
+        // Fallback when worker cannot start
+      }
+    }
 
-    return () => {
-      cancelled = true;
-    };
+    void initMsw();
   }, []);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-      <QueryClientProvider client={queryClient}>
-        {mswReady ? children : null}
-      </QueryClientProvider>
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
     </ThemeProvider>
   );
 }
