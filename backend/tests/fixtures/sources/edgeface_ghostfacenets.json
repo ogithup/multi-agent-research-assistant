@@ -1,0 +1,177 @@
+{
+  "query": "Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources support a same-device latency comparison.",
+  "search_results": [
+    {
+      "title": "EdgeFace preprint",
+      "url": "https://arxiv.org/abs/2307.01838v2",
+      "snippet": "Paper describing the 1.77M-parameter EdgeFace variant and its verification results on LFW, IJB-B and IJB-C."
+    },
+    {
+      "title": "GhostFaceNets article at Khalifa University",
+      "url": "https://khazna.ku.ac.ae/en/publications/ghostfacenets-lightweight-face-recognition-model-from-cheap-opera/",
+      "snippet": "The authors evaluate models derived from GhostNetV1 and GhostNetV2. The abstract gives a range in MFLOPs."
+    },
+    {
+      "title": "EdgeFace journal article",
+      "url": "https://publications.idiap.ch/attachments/papers/2024/George_IEEETBIOM_2024.pdf",
+      "snippet": "Table 6 reports LFW accuracy, IJB-C TAR at FAR 1e-4, operations and parameter counts for specific EdgeFace and GhostFaceNet competition entries."
+    },
+    {
+      "title": "EFaR 2023 competition report PDF",
+      "url": "https://arxiv.org/pdf/2308.04168v1",
+      "snippet": "The competition ranks submissions using verification results, floating-point operations and model size."
+    },
+    {
+      "title": "EdgeFace official repository",
+      "url": "https://github.com/otroshi/edgeface",
+      "snippet": "The authors provide inference code and a table of results for several pretrained model variants."
+    },
+    {
+      "title": "GhostFaceNets official repository",
+      "url": "https://github.com/HamadYA/GhostFaceNets",
+      "snippet": "The official repository lists results by GhostFaceNet variant and training dataset."
+    },
+    {
+      "title": "MobileFaceNets paper PDF",
+      "url": "https://arxiv.org/pdf/1804.07573v4",
+      "snippet": "MobileFaceNet provides an on-device latency measurement with the processor, thread count and inference framework stated."
+    },
+    {
+      "title": "PocketNet preprint",
+      "url": "https://arxiv.org/abs/2108.10710v2",
+      "snippet": "A compact face recognition baseline built with neural architecture search and knowledge distillation."
+    },
+    {
+      "title": "VarGFaceNet preprint",
+      "url": "https://arxiv.org/abs/1910.04985v4",
+      "snippet": "The paper applies variable group convolutions to lightweight face recognition."
+    },
+    {
+      "title": "GhostNet preprint",
+      "url": "https://arxiv.org/abs/1911.11907v2",
+      "snippet": "The GhostNet architecture introduces the cheap operations behind the GhostFaceNets family."
+    },
+    {
+      "title": "GhostFaceNets journal DOI",
+      "url": "https://doi.org/10.1109/ACCESS.2023.3266068",
+      "snippet": "Persistent link to the IEEE Access article by Alansari and colleagues."
+    },
+    {
+      "title": "EFaR 2023 competition abstract",
+      "url": "https://arxiv.org/abs/2308.04168v1",
+      "snippet": "Bibliographic record and abstract for the competition PDF."
+    },
+    {
+      "title": "EdgeFace technology overview",
+      "url": "https://technology.idiap.ch/technologies/biometrics/fr-edgeface/",
+      "snippet": "Idiap summarizes EdgeFace and its results in the compact track of EFaR 2023."
+    },
+    {
+      "title": "EdgeFace preprint PDF",
+      "url": "https://arxiv.org/pdf/2307.01838v2",
+      "snippet": "PDF of the EdgeFace preprint with the full tables and experimental setup."
+    },
+    {
+      "title": "EdgeNeXt preprint",
+      "url": "https://arxiv.org/abs/2206.10589",
+      "snippet": "The hybrid CNN–Transformer architecture that inspired EdgeFace."
+    },
+    {
+      "title": "GhostNetV2 preprint",
+      "url": "https://arxiv.org/abs/2211.12905",
+      "snippet": "The GhostNet successor adds long-range attention to the mobile backbone."
+    },
+    {
+      "title": "Qualcomm MobileFaceNet model card",
+      "url": "https://github.com/qualcomm/ai-hub-models/blob/main/src/qai_hub_models/models/mobile_facenet/README.md",
+      "snippet": "A deployment reference for a MobileFaceNet variant on Qualcomm devices."
+    },
+    {
+      "title": "ArcFace preprint",
+      "url": "https://arxiv.org/abs/1801.07698",
+      "snippet": "Describes the angular margin loss used for training several face verification models."
+    },
+    {
+      "title": "FD-GhostFaceNet journal article",
+      "url": "https://doi.org/10.3390/computers15080514",
+      "snippet": "A follow-up study comparing frequency-decoupled Ghost modules with GhostFaceNet baselines."
+    },
+    {
+      "title": "FaceLiVTv2 preprint",
+      "url": "https://arxiv.org/abs/2604.09127",
+      "snippet": "A related 2026 hybrid architecture for mobile face recognition."
+    }
+  ],
+  "documents": [
+    {
+      "url": "https://arxiv.org/abs/2307.01838v2",
+      "content_type": "text/html",
+      "location": "Abstract",
+      "text_kind": "excerpt",
+      "text": "Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)"
+    },
+    {
+      "url": "https://khazna.ku.ac.ae/en/publications/ghostfacenets-lightweight-face-recognition-model-from-cheap-opera/",
+      "content_type": "text/html",
+      "location": "Abstract",
+      "text_kind": "excerpt",
+      "text": "Evaluation of GhostFaceNets using various benchmarks reveals that these models offer superior performance while requiring a computational complexity of approximately 60-275 MFLOPs."
+    },
+    {
+      "url": "https://publications.idiap.ch/attachments/papers/2024/George_IEEETBIOM_2024.pdf",
+      "content_type": "application/pdf",
+      "location": "PDF page 9, Table 6",
+      "text_kind": "table_transcription",
+      "text": "EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\nIdiap EdgeFace-XS (γ=0.6): 99.68, 94.78, 153.99, 1.77.\nGhostFaceNetV1-1 KU: 99.62, 94.93, 215.65, 4.09.\nGhostFaceNetV1-2 KU: 99.72, 94.06, 60.29, 4.06."
+    },
+    {
+      "url": "https://arxiv.org/pdf/2308.04168v1",
+      "content_type": "application/pdf",
+      "location": "PDF page 1, Abstract",
+      "text_kind": "excerpt",
+      "text": "the submitted solutions are ranked based on a weighted score of the achieved verification accuracies on a diverse set of benchmarks"
+    },
+    {
+      "url": "https://github.com/otroshi/edgeface",
+      "content_type": "text/html",
+      "location": "README, performance table",
+      "text_kind": "table_transcription",
+      "text": "edgeface_xs_gamma_06: 1.77M parameters, 154.00 MFLOPs, LFW accuracy 99.73% ± 0.35 percentage points."
+    },
+    {
+      "url": "https://github.com/HamadYA/GhostFaceNets",
+      "content_type": "text/html",
+      "location": "README, Results, GhostFaceNetV1 table",
+      "text_kind": "table_transcription",
+      "text": "GhostFaceNetV1-1.3-1 (A) trained on MS1MV3: LFW 99.73%, CFP-FP 96.83%, AgeDB-30 98%, IJB-B 93.12%, IJB-C 94.94%."
+    },
+    {
+      "url": "https://arxiv.org/pdf/1804.07573v4",
+      "content_type": "application/pdf",
+      "location": "PDF page 7, Table 2",
+      "text_kind": "table_transcription",
+      "text": "MobileFaceNet (96 × 96): 18 ms on a Snapdragon 820 CPU using NCNN with four threads. Training dataset: CASIA-WebFace."
+    },
+    {
+      "url": "https://arxiv.org/abs/2108.10710v2",
+      "content_type": "text/html",
+      "location": "Abstract",
+      "text_kind": "excerpt",
+      "text": "With 0.92M parameters, our smallest network PocketNetS-128 achieved very competitive results to recent SOTA compacted models that contain up to 4M parameters."
+    },
+    {
+      "url": "https://arxiv.org/abs/1910.04985v4",
+      "content_type": "text/html",
+      "location": "Abstract",
+      "text_kind": "excerpt",
+      "text": "We employ variable group convolution to design our network which can support large scale face identification while reduce computational cost and parameters."
+    },
+    {
+      "url": "https://arxiv.org/abs/1911.11907v2",
+      "content_type": "text/html",
+      "location": "Abstract",
+      "text_kind": "excerpt",
+      "text": "This paper proposes a novel Ghost module to generate more feature maps from cheap operations."
+    }
+  ]
+}
