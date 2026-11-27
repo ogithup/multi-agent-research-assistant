@@ -5,7 +5,7 @@ tmp="$(mktemp)"
 awk '
 {
   l = tolower($0)
-  if (l ~ /^[[:space:]]*co-authored-by:/ && l ~ /(claude|anthropic|codex|openai|chatgpt|antigravity|gemini|google|copilot|cursor|aider|noreply)/) next
+  if (l ~ /^[[:space:]]*co-authored-by:/ && l ~ /(claude|anthropic|codex|openai|chatgpt|antigravity|gemini|copilot|cursor|aider)/) next
   if (l ~ /generated with/ && l ~ /(claude|codex|antigravity|gemini|copilot|cursor)/) next
   if ($0 ~ /🤖/) next
   print

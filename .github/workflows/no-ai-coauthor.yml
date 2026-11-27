@@ -18,7 +18,7 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
         run: |
-          pat='(co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|antigravity|gemini|copilot|cursor|aider|noreply))|(generated with.*(claude|codex|antigravity|gemini|copilot|cursor))|🤖'
+          pat='(co-authored-by:.*(claude|anthropic|codex|openai|chatgpt|antigravity|gemini|copilot|cursor|aider))|(generated with.*(claude|codex|antigravity|gemini|copilot|cursor))|🤖'
           msgs="$(git log --format=%B "$BASE..$HEAD")"
           if printf '%s\n%s\n%s' "$msgs" "$PR_BODY" "$PR_TITLE" | grep -iEq "$pat"; then
             echo "::error::Commit mesajında veya PR açıklamasında AI co-author/imza satırı var. Silin ve tekrar push edin."
