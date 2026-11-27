@@ -7,7 +7,7 @@ import { apiClient, type CreateResearchBody } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 
 const DEPTH_OPTIONS: { value: NonNullable<CreateResearchBody["depth"]>; label: string }[] = [
-  { value: "fast", label: "Hızlı (Fast)" },
+  { value: "quick", label: "Hızlı (Quick)" },
   { value: "standard", label: "Standart (Standard)" },
   { value: "deep", label: "Derin (Deep)" },
 ];
@@ -30,6 +30,9 @@ export default function HomePage() {
     queryFn: () => apiClient.getResearch(jobId!),
     enabled: Boolean(jobId),
     refetchInterval: (query) => {
+      if (query.state.status === "error") {
+        return false;
+      }
       const status = query.state.data?.status;
       if (status === "completed" || status === "failed" || status === "cancelled") {
         return false;
@@ -56,6 +59,7 @@ export default function HomePage() {
   const currentStatus = statusQuery.data?.status;
   const isPolling =
     Boolean(jobId) &&
+    !statusQuery.isError &&
     currentStatus !== "completed" &&
     currentStatus !== "failed" &&
     currentStatus !== "cancelled";
@@ -111,6 +115,18 @@ export default function HomePage() {
       {createMutation.isError && (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
           Hata: {createMutation.error.message}
+        </div>
+      )}
+
+      {statusQuery.isError && (
+        <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+          Araştırma durumu alınamadı: {statusQuery.error.message}
+        </div>
+      )}
+
+      {(currentStatus === "failed" || currentStatus === "cancelled") && (
+        <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+          {currentStatus === "failed" ? "Araştırma başarısız oldu." : "Araştırma iptal edildi."}
         </div>
       )}
 

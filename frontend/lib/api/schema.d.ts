@@ -25,7 +25,7 @@ export interface paths {
                     "application/json": {
                         question: string;
                         /** @enum {string} */
-                        depth?: "fast" | "standard" | "deep";
+                        depth?: "quick" | "standard" | "deep";
                     };
                 };
             };

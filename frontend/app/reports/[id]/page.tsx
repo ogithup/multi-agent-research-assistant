@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -8,7 +9,7 @@ import remarkGfm from "remark-gfm";
 import { apiClient } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 
-export default function ReportDetailPage() {
+function ReportDetail() {
   const params = useParams<{ id: string }>();
   const reportId = params?.id ?? "";
 
@@ -98,5 +99,13 @@ export default function ReportDetailPage() {
         </ul>
       </section>
     </article>
+  );
+}
+
+export default function ReportDetailPage() {
+  return (
+    <Suspense fallback={<div className="text-sm text-muted-foreground">Rapor yükleniyor...</div>}>
+      <ReportDetail />
+    </Suspense>
   );
 }
