@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Inter } from "next/font/google";
-import { ThemeProvider } from "next-themes";
+import { Providers } from "@/components/providers";
+import { ThemeToggle } from "@/components/theme-toggle";
 import "./globals.css";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -18,9 +20,17 @@ export default function RootLayout({
   return (
     <html lang="tr" suppressHydrationWarning>
       <body className={`${inter.className} min-h-screen bg-background text-foreground antialiased`}>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
-          {children}
-        </ThemeProvider>
+        <Providers>
+          <header className="border-b">
+            <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
+              <Link href="/" className="font-semibold tracking-tight">
+                Multi-Agent Research Assistant
+              </Link>
+              <ThemeToggle />
+            </div>
+          </header>
+          <main className="mx-auto max-w-4xl px-4 py-8">{children}</main>
+        </Providers>
       </body>
     </html>
   );
