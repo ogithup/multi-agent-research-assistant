@@ -33,7 +33,7 @@ jobs:
         run: |
           echo "has_backend=$([ -f backend/uv.lock ] && [ -d backend/app ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "has_frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
