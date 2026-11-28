@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import math
 import socket
+import zlib
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from ipaddress import IPv4Address, IPv6Address, IPv6Network, ip_address
 
@@ -16,6 +19,7 @@ from .base import ToolError, register_tool
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 _MAX_REDIRECTS = 3
+_CONNECT_TIMEOUT = 3.0
 _HTML_TYPES = {"text/html", "application/xhtml+xml"}
 _PUBLIC_IPV6_SPACE = IPv6Network("2000::/3")
 
@@ -58,17 +62,18 @@ def _public_address(raw: str) -> IPv4Address | IPv6Address:
     return address
 
 
-async def _resolve_public_address(host: str, port: int) -> IPv4Address | IPv6Address:
+async def _resolve_public_addresses(host: str, port: int) -> list[IPv4Address | IPv6Address]:
     records = await asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    addresses = [_public_address(str(sockaddr[0])) for *_, sockaddr in records]
+    addresses = list(dict.fromkeys(_public_address(str(sockaddr[0])) for *_, sockaddr in records))
     if not addresses:
         raise FetchError("The hostname has no usable address")
-    return addresses[0]
+    return addresses
 
 
 async def _read_text(response: httpx.Response, max_bytes: int) -> str:
-    if response.headers.get("Content-Encoding", "identity").strip().lower() != "identity":
-        raise FetchError("Compressed responses are unsupported")
+    encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
+    if encoding not in {"identity", "gzip"}:
+        raise FetchError("The response uses an unsupported content encoding")
     length = response.headers.get("Content-Length")
     if length is not None:
         if not length.isascii() or not length.isdecimal():
@@ -81,10 +86,29 @@ async def _read_text(response: httpx.Response, max_bytes: int) -> str:
             raise FetchError("The response exceeds the download size limit")
 
     body = bytearray()
+    received = 0
+    decoder = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS) if encoding == "gzip" else None
     async for chunk in response.aiter_raw():
-        if len(body) + len(chunk) > max_bytes:
+        received += len(chunk)
+        if received > max_bytes:
             raise FetchError("The response exceeds the download size limit")
-        body.extend(chunk)
+        if decoder is None:
+            body.extend(chunk)
+            continue
+        while chunk:
+            if decoder.eof:
+                decoder = zlib.decompressobj(wbits=16 + zlib.MAX_WBITS)
+            remaining = max_bytes - len(body)
+            try:
+                decoded = decoder.decompress(chunk, remaining + 1)
+            except zlib.error:
+                raise FetchError("The response contains invalid gzip data") from None
+            if len(decoded) > remaining:
+                raise FetchError("The decompressed response exceeds the size limit")
+            body.extend(decoded)
+            chunk = decoder.unused_data
+    if decoder is not None and not decoder.eof:
+        raise FetchError("The gzip response ended before the stream was complete")
 
     # Hand the extractor Unicode so it cannot decompress the input a second time.
     try:
@@ -98,8 +122,8 @@ class FetchTool:
     def __init__(
         self,
         *,
-        max_bytes: int = 1024 * 1024,
-        timeout_seconds: float = 10.0,
+        max_bytes: int = 10 * 1024 * 1024,
+        timeout_seconds: float = 15.0,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
         if max_bytes <= 0 or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
@@ -123,30 +147,45 @@ class FetchTool:
         except httpx.RequestError:
             raise FetchError("The page download failed") from None
 
-    async def _fetch(self, target: httpx.URL) -> FetchResult:
-        for _ in range(_MAX_REDIRECTS + 1):
-            host = target.raw_host.decode("ascii")
-            address = await _resolve_public_address(host, _DEFAULT_PORTS[target.scheme])
-            pinned_url = target.copy_with(host=str(address))
-            # A new connection per hop prevents reuse across hosts that share an IP.
-            async with (
+    @asynccontextmanager
+    async def _open_response(self, target: httpx.URL) -> AsyncIterator[httpx.Response]:
+        host = target.raw_host.decode("ascii")
+        addresses = await _resolve_public_addresses(host, _DEFAULT_PORTS[target.scheme])
+        # A fresh client per hop prevents connection reuse between names sharing an IP.
+        async with AsyncExitStack() as stack:
+            client = await stack.enter_async_context(
                 httpx.AsyncClient(
                     follow_redirects=False,
-                    timeout=self._timeout,
+                    timeout=httpx.Timeout(
+                        self._timeout, connect=min(_CONNECT_TIMEOUT, self._timeout)
+                    ),
                     trust_env=False,
                     transport=self._transport,
-                ) as client,
-                client.stream(
-                    "GET",
-                    pinned_url,
-                    headers={
-                        "Host": target.netloc.decode("ascii"),
-                        "Accept": "text/html, application/xhtml+xml, text/plain",
-                        "Accept-Encoding": "identity",
-                    },
-                    extensions={"sni_hostname": host.rstrip(".")},
-                ) as response,
-            ):
+                )
+            )
+            for address in addresses:
+                try:
+                    response = await stack.enter_async_context(
+                        client.stream(
+                            "GET",
+                            target.copy_with(host=str(address)),
+                            headers={
+                                "Host": target.netloc.decode("ascii"),
+                                "Accept": "text/html, application/xhtml+xml, text/plain",
+                                "Accept-Encoding": "gzip, identity",
+                            },
+                            extensions={"sni_hostname": host.rstrip(".")},
+                        )
+                    )
+                except (httpx.ConnectError, httpx.ConnectTimeout):
+                    continue
+                yield response
+                return
+        raise FetchError("Could not connect to any verified address")
+
+    async def _fetch(self, target: httpx.URL) -> FetchResult:
+        for _ in range(_MAX_REDIRECTS + 1):
+            async with self._open_response(target) as response:
                 if response.status_code in _REDIRECT_STATUSES:
                     location = response.headers.get("Location")
                     if not location:
