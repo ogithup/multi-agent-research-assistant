@@ -1,28 +1,124 @@
+# Sahibi: Furkan. Bağımlılık eklemek: sadece o satırı içeren PR, sonra `uv lock`.
+# Lock çakışmasında elle çözme yok → `uv lock` yeniden çalıştırılır.
 [project]
-name = "multi-agent-research-assistant-backend"
+name = "mara-backend"
 version = "0.1.0"
-requires-python = ">=3.12"
+description = "Multi-Agent Research Assistant — backend (API + worker + agents)"
+requires-python = ">=3.12,<3.13"
 dependencies = [
-  "pydantic>=2.7",
-  "pyyaml>=6.0",
-  "langgraph>=0.2",
-  "httpx>=0.27",
-  "trafilatura>=1.12",
-  "litellm>=1.40",
+    # API
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sse-starlette>=2.1",
+    "python-multipart>=0.0.17",
+    "slowapi>=0.1.9",
+    # Auth
+    "pyjwt>=2.9",
+    "argon2-cffi>=23.1",
+    # Veri
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "pgvector>=0.3.6",
+    "redis>=5.2",
+    "arq>=0.26",
+    "minio>=7.2",
+    # Orkestrasyon / LLM
+    "langgraph>=0.2.50",
+    "langgraph-checkpoint-postgres>=2.0",
+    "litellm>=1.55",
+    "pyyaml>=6.0",
+    # Araçlar
+    "httpx>=0.28",
+    "trafilatura>=2.0",
+    "pymupdf>=1.25",
+    # Gözlemlenebilirlik (langfuse <3: self-hosted langfuse:2 imajıyla uyumlu SDK)
+    "langfuse>=2.50,<3",
+    "prometheus-client>=0.21",
+    "structlog>=24.4",
+    "sentry-sdk[fastapi]>=2.19",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "ruff", "mypy", "types-PyYAML", "respx>=0.21"]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "respx>=0.21",
+    "testcontainers[postgres,redis]>=4.8",
+    "ruff>=0.8.4",
+    "mypy>=1.13",
+    "types-pyyaml>=6.0",
+    "bandit>=1.8",
+]
 
-[tool.pytest.ini_options]
-asyncio_mode = "auto"
-testpaths = ["tests", "app"]
-pythonpath = ["."]
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
 
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.uv]
+default-groups = ["dev"]
+
+# ---------------- ruff ----------------
 [tool.ruff]
 line-length = 100
 target-version = "py312"
+extend-exclude = ["migrations/versions"]
 
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "RUF", "SIM", "PT", "C4", "TID"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # Türkçe karakterli string/yorumlar
+
+[tool.ruff.lint.isort]
+# Kökten (pre-commit) ve backend/ içinden (CI) aynı sonucu versin diye yol değil isim
+known-first-party = ["app", "evals"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**" = ["S101", "S105", "S106"]
+"tests/**" = ["S101", "S105", "S106"]
+"../evals/tests/**" = ["S101"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+# Ajanlar LLM'e sadece ctx.llm (gateway) ile erişir — doğrudan SDK yasak (Doküman 1 §8.4)
+"anthropic".msg = "LLM'e app.llm.gateway üzerinden erişin."
+"openai".msg = "LLM'e app.llm.gateway üzerinden erişin."
+
+# ---------------- mypy ----------------
 [tool.mypy]
+python_version = "3.12"
 strict = true
 plugins = ["pydantic.mypy"]
+warn_unreachable = true
+explicit_package_bases = true   # app/__init__.py olmadan da (Sprint 1 başı) çalışsın
+mypy_path = "."
+packages = ["app"]
+
+[[tool.mypy.overrides]]
+module = ["arq.*", "trafilatura.*", "fitz.*", "pymupdf.*", "litellm.*", "langfuse.*", "minio.*", "slowapi.*", "testcontainers.*"]
+ignore_missing_imports = true
+
+# ---------------- pytest ----------------
+[tool.pytest.ini_options]
+pythonpath = [".", ".."]
+testpaths = ["tests", "app", "../evals/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: Docker (testcontainers) gerektirir; `make test-integration`",
+    "live: gerçek LLM/arama API'si çağırır; CI'da çalışmaz",
+]
+filterwarnings = ["ignore::DeprecationWarning:litellm.*"]
+
+[tool.coverage.run]
+source = ["app"]
+omit = ["app/**/tests/*", "migrations/*"]
+
+[tool.coverage.report]
+skip_empty = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]

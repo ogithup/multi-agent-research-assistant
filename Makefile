@@ -1,0 +1,96 @@
+# Multi-Agent Research Assistant — geliştirici komutları (sahibi: Furkan)
+# Windows: WSL2 veya Git Bash içinden çalıştırın.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+COMPOSE   := docker compose -f infra/compose.yaml --env-file $(if $(wildcard .env),.env,.env.example)
+BACKEND   := cd backend &&
+FRONTEND  := cd frontend &&
+OPENAPI   := docs/api/openapi.json
+API_TYPES := frontend/lib/api/schema.d.ts
+
+.PHONY: help env up up-worker down nuke logs ps sh-api migrate migration \
+        install lint fmt typecheck test test-integration cov gen-api check-api \
+        eval eval-smoke precommit ci
+
+help: ## Komutları listele
+	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
+
+env: ## .env yoksa .env.example'dan oluştur
+	@test -f .env || (cp .env.example .env && echo ".env oluşturuldu — API anahtarlarını doldurun")
+
+# ---------- Ortam ----------
+up: env ## Tüm servisleri başlat (postgres, redis, minio, api, web, langfuse)
+	$(COMPOSE) up -d --build
+	@echo "API: http://localhost:8000/docs  |  Web: http://localhost:3000  |  Langfuse: http://localhost:3001  |  MinIO: http://localhost:9001"
+
+up-worker: env ## ARQ worker dahil başlat (Sprint 2+)
+	$(COMPOSE) --profile worker up -d --build
+
+down: ## Servisleri durdur (veri korunur)
+	$(COMPOSE) --profile worker down
+
+nuke: ## Servisleri ve TÜM volume'ları sil (DB sıfırlanır)
+	$(COMPOSE) --profile worker down -v --remove-orphans
+
+logs: ## Logları izle (örn: make logs s=api)
+	$(COMPOSE) logs -f --tail=200 $(s)
+
+ps: ## Servis durumları
+	$(COMPOSE) ps
+
+sh-api: ## api konteynerinde shell
+	$(COMPOSE) exec api bash
+
+migrate: ## Alembic migration'larını uygula
+	$(COMPOSE) exec api alembic upgrade head
+
+migration: ## Yeni migration (sadece Muhammed): make migration m="add chunks"
+	$(COMPOSE) exec api alembic revision --autogenerate -m "$(m)"
+
+# ---------- Kalite ----------
+install: ## Lokal bağımlılıklar (uv + pnpm) ve pre-commit hook'ları
+	$(BACKEND) uv sync
+	@if [ -f frontend/package.json ]; then $(FRONTEND) pnpm install; fi
+	uv tool run pre-commit install
+
+lint: ## ruff + eslint
+	$(BACKEND) uv run ruff check . && uv run ruff format --check .
+	@if [ -f frontend/package.json ]; then $(FRONTEND) pnpm lint; fi
+
+fmt: ## Otomatik biçimlendir
+	$(BACKEND) uv run ruff check --fix . && uv run ruff format .
+	@if [ -f frontend/package.json ]; then $(FRONTEND) pnpm exec prettier --write .; fi
+
+typecheck: ## mypy strict + tsc
+	$(BACKEND) uv run mypy app
+	@if [ -f frontend/package.json ]; then $(FRONTEND) pnpm exec tsc --noEmit; fi
+
+test: ## Birim testleri (FakeLLM, ağ yok)
+	$(BACKEND) uv run pytest -m "not integration"
+
+test-integration: ## Entegrasyon testleri (Docker gerekir, Sprint 2)
+	$(BACKEND) uv run pytest -m integration tests/integration
+
+cov: ## Kapsam raporu (hedef ≥ %70, NFR-15)
+	$(BACKEND) uv run pytest -m "not integration" --cov=app --cov-report=term-missing --cov-report=html
+
+# ---------- Sözleşme ----------
+gen-api: ## OpenAPI'den frontend tiplerini üret (schema.d.ts elle düzenlenmez)
+	$(FRONTEND) pnpm exec openapi-typescript ../$(OPENAPI) -o lib/api/schema.d.ts
+
+check-api: gen-api ## Tipler OpenAPI ile uyumlu mu? (CI bunu çalıştırır)
+	@git diff --exit-code -- $(API_TYPES) || (echo "schema.d.ts güncel değil: make gen-api çalıştırıp commit edin" && exit 1)
+
+# ---------- Eval ----------
+eval-smoke: ## Eval koşucusunu sahte hedefle dene (anahtar gerekmez)
+	$(BACKEND) uv run python ../evals/run_eval.py --target fake --limit 3
+
+eval: ## Çalışan API'ye karşı eval: make eval n=5
+	$(BACKEND) uv run python ../evals/run_eval.py --target api --base-url http://localhost:8000 $(if $(n),--limit $(n),)
+
+# ---------- Toplu ----------
+precommit: ## Tüm dosyalarda pre-commit
+	uv tool run pre-commit run --all-files
+
+ci: lint typecheck test ## CI'ın yaptığını lokalde çalıştır
