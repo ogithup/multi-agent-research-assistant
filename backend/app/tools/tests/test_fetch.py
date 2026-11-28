@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import socket
 from collections.abc import AsyncIterator, Callable
 
@@ -45,7 +46,7 @@ async def test_fetch_pins_address_and_extracts_html(fake_dns: dict[str, list[str
         assert request.url == httpx.URL(f"https://{_PUBLIC_IP}/article")
         assert request.headers["host"] == _HOST
         assert request.extensions["sni_hostname"] == _HOST
-        assert request.headers["accept-encoding"] == "identity"
+        assert request.headers["accept-encoding"] == "gzip, identity"
         text = (
             "Edge devices use smaller models to limit their memory footprint. "
             "This paper evaluates model sizes on mobile hardware and compares the results."
@@ -78,6 +79,61 @@ async def test_fetch_accepts_public_ipv6(fake_dns: dict[str, list[str]]) -> None
 
     result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
     assert result.text == "Verification benchmark"
+
+
+@pytest.mark.parametrize("failure", [httpx.ConnectError, httpx.ConnectTimeout])
+async def test_fetch_falls_back_to_verified_ipv4(
+    fake_dns: dict[str, list[str]], failure: type[httpx.RequestError]
+) -> None:
+    ipv6 = "2606:4700::1111"
+    fake_dns[_HOST] = [ipv6, ipv6, _PUBLIC_IP]
+    attempts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts.append(request.url.host)
+        assert request.headers["host"] == _HOST
+        assert request.extensions["sni_hostname"] == _HOST
+        if request.url.host == ipv6:
+            raise failure("Connection unavailable")
+        return _text_response(b"Verification benchmark")
+
+    result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
+    assert result.text == "Verification benchmark"
+    assert attempts == [ipv6, _PUBLIC_IP]
+
+
+async def test_fetch_reads_chunked_gzip_members(fake_dns: dict[str, list[str]]) -> None:
+    body = gzip.compress(b"Research ") + gzip.compress(b"benchmark")
+
+    class Chunks(httpx.AsyncByteStream):
+        async def __aiter__(self) -> AsyncIterator[bytes]:
+            for offset in range(0, len(body), 7):
+                yield body[offset : offset + 7]
+
+    def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200, headers={"Content-Type": "text/plain", "Content-Encoding": "gzip"}, stream=Chunks()
+        )
+
+    result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
+    assert result.text == "Research benchmark"
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (gzip.compress(b"a" * 800), "decompressed response exceeds"),
+        (gzip.compress(b"Research")[:-2], "gzip response ended"),
+        (b"Invalid gzip", "invalid gzip"),
+    ],
+)
+async def test_fetch_rejects_invalid_or_oversize_gzip(
+    fake_dns: dict[str, list[str]], body: bytes, message: str
+) -> None:
+    assert len(body) < 100
+    transport = httpx.MockTransport(lambda _: _text_response(body, **{"Content-Encoding": "gzip"}))
+    with pytest.raises(FetchError, match=message):
+        await FetchTool(max_bytes=100, transport=transport).run(url=_PAGE)
 
 
 @pytest.mark.parametrize(
@@ -158,7 +214,7 @@ async def test_fetch_limits_redirects(fake_dns: dict[str, list[str]]) -> None:
     [
         (lambda: _text_response(b"1234", **{"Content-Length": "100"}), "size limit"),
         (lambda: _text_response(b"12345"), "size limit"),
-        (lambda: _text_response(b"1234", **{"Content-Encoding": "gzip"}), "Compressed"),
+        (lambda: _text_response(b"1234", **{"Content-Encoding": "br"}), "unsupported content"),
         (lambda: httpx.Response(200, headers={"Content-Type": "application/pdf"}), "not HTML"),
         (lambda: httpx.Response(404), "HTTP 404"),
     ],
