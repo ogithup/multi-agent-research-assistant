@@ -113,7 +113,7 @@ jobs:
       - name: Eval koşucusu duman testi
         if: hashFiles('evals/run_eval.py') != ''
         run: uv run python ../evals/run_eval.py --target fake --limit 2 --out-dir /tmp/eval-smoke
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: backend-coverage
