@@ -1,0 +1,63 @@
+# GitHub kullanıcı adlarını (@xxx-gh) ekibin gerçek kullanıcı adlarıyla değiştirin.
+# Not: Her satırda TEK yol olmalı; aynı satırdaki 2. yol GitHub'da sahip sanılır ve kural bozulur.
+# Son eşleşen kural geçerlidir → sözleşme dosyaları en altta.
+
+*                                       @ogithup
+
+# Oğuz — orkestrasyon, sözleşmeler, LLM
+/backend/app/orchestrator/              @ogithup
+/backend/app/agents/base.py             @ogithup
+/backend/app/agents/planner/            @ogithup
+/backend/app/llm/                       @ogithup
+/docs/adr/                              @ogithup
+
+# Rumeysa — arama, okuma, RAG
+/backend/app/tools/                     @rsultancemaloglu
+/backend/app/agents/searcher/           @rsultancemaloglu
+/backend/app/agents/reader/             @rsultancemaloglu
+/backend/app/rag/                       @rsultancemaloglu
+/backend/tests/fixtures/sources/        @rsultancemaloglu
+
+# Macide — analiz, eleştiri, rapor
+/backend/app/agents/analyst/            @macideozgumus
+/backend/app/agents/critic/             @macideozgumus
+/backend/app/agents/writer/             @macideozgumus
+/docs/prompts.md                        @macideozgumus
+
+# Muhammed — backend API ve veri
+/backend/app/main.py                    @muhammedalinux
+/backend/app/api/                       @muhammedalinux
+/backend/app/services/                  @muhammedalinux
+/backend/app/db/                        @muhammedalinux
+/backend/app/models/                    @muhammedalinux
+/backend/app/schemas/                   @muhammedalinux
+/backend/app/workers/                   @muhammedalinux
+/backend/app/memory/                    @muhammedalinux
+/backend/app/core/                      @muhammedalinux
+/backend/migrations/                    @muhammedalinux
+/backend/alembic.ini                    @muhammedalinux
+/docs/api/                              @muhammedalinux
+
+# Ezgi — frontend
+/frontend/                              @ezgiiayd
+
+# Furkan — DevOps, kalite, eval
+/infra/                                 @FurkanAnc
+/.github/                               @FurkanAnc
+/e2e/                                   @FurkanAnc
+/Makefile                               @FurkanAnc
+/.pre-commit-config.yaml                @FurkanAnc
+/.env.example                           @FurkanAnc
+/evals/                                 @FurkanAnc
+/backend/app/telemetry/                 @FurkanAnc
+/backend/tests/integration/             @FurkanAnc
+/backend/pyproject.toml                 @FurkanAnc
+/backend/uv.lock                        @FurkanAnc
+
+# Eval veri içeriği Macide'de (evals/ kuralından sonra gelmeli)
+/evals/datasets/                        @macideozgumus
+
+# Sözleşme dosyaları: iki onay
+/backend/app/orchestrator/state.py      @ogithup @muhammedalinux
+/backend/app/orchestrator/contracts.py  @ogithup @muhammedalinux
+/docs/api/openapi.json                  @muhammedalinux @ezgiiayd

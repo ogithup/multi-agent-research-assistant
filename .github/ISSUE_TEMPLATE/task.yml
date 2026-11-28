@@ -1,0 +1,44 @@
+name: Görev
+description: Sprint planındaki bir görev (S1-FU-1 gibi)
+title: "[S?-XX-?] "
+labels: []
+body:
+  - type: input
+    id: task_id
+    attributes:
+      label: Görev ID
+      placeholder: S2-RU-1
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Alan
+      options: [area:orchestrator, area:agents, area:tools, area:api, area:frontend, area:infra, area:eval]
+    validations: { required: true }
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Öncelik
+      options: [MUST, SHOULD, COULD]
+    validations: { required: true }
+  - type: textarea
+    id: scope
+    attributes:
+      label: Kapsam ve dosyalar
+      description: Hangi klasörlere dokunulacak?
+    validations: { required: true }
+  - type: textarea
+    id: done
+    attributes:
+      label: Bitti tanımı / kabul kriteri
+    validations: { required: true }
+  - type: input
+    id: branch
+    attributes:
+      label: Branch
+      placeholder: feat/<isim>/<görev-id>-<kısa-ad>
+  - type: textarea
+    id: deps
+    attributes:
+      label: Bağımlılıklar
+      description: Beklenen PR'lar (bu sırada mock/FakeLLM ile başlanır)

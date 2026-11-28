@@ -1,0 +1,25 @@
+name: Hata
+description: Beklenmeyen davranış
+title: "fix: "
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Ne oldu, ne bekleniyordu?
+    validations: { required: true }
+  - type: textarea
+    id: repro
+    attributes:
+      label: Adımlar
+      placeholder: "1. make up\n2. POST /api/v1/research ...\n3. ..."
+    validations: { required: true }
+  - type: input
+    id: job
+    attributes:
+      label: job_id / trace_id (varsa)
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      render: text
