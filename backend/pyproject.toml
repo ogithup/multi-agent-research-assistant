@@ -72,7 +72,14 @@ extend-exclude = ["migrations/versions"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "S", "ASYNC", "RUF", "SIM", "PT", "C4", "TID"]
-ignore = ["RUF001", "RUF002", "RUF003"]  # Türkçe karakterli string/yorumlar
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # Türkçe karakterli string/yorumlar
+    # Sprint 1 geçişi: mevcut kodu kırmamak için kapalı, Sprint 2'de tek tek açılacak
+    "E501",    # satır uzunluğu (ruff-format zaten düzenliyor)
+    "S101",    # assert (orchestrator/graph.py)
+    "PT006", "PT011", "PT018",  # test stil kuralları
+    "RUF100",  # mevcut noqa yorumlarını silmesin
+]
 
 [tool.ruff.lint.isort]
 # Kökten (pre-commit) ve backend/ içinden (CI) aynı sonucu versin diye yol değil isim
