@@ -1,0 +1,166 @@
+# Tek CI iş akışı, path filtreli işler.
+# Branch protection'da SADECE "ci-ok" zorunlu check yapılır: path filtresi yüzünden
+# atlanan işler "pending" kalıp PR'ı kilitlemez.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+      api_contract: ${{ steps.filter.outputs.api_contract }}
+      has_backend: ${{ steps.exists.outputs.has_backend }}
+      has_frontend: ${{ steps.exists.outputs.has_frontend }}
+    steps:
+      - uses: actions/checkout@v4
+      # Henüz kodu olmayan katmanın işi atlanır (Sprint 1 başında ci.yml değişince boşuna kırılmasın).
+      - id: exists
+        run: |
+          echo "has_backend=$([ -f backend/uv.lock ] && [ -d backend/app ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "has_frontend=$([ -f frontend/package.json ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'backend/**'
+              - 'evals/**'
+              - '.github/workflows/ci.yml'
+            frontend:
+              - 'frontend/**'
+              - '.github/workflows/ci.yml'
+            api_contract:
+              - 'docs/api/openapi.json'
+              - 'frontend/lib/api/**'
+
+  meta:
+    name: pre-commit (format, secrets, yaml)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: pre-commit/action@v3.0.1
+        env:
+          SKIP: no-commit-to-branch   # main push'larında da çalışsın
+      - name: gitleaks (tüm geçmiş)
+        run: |
+          docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.21.2 \
+            git /repo --redact --verbose --exit-code 1
+
+  backend:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true' && needs.changes.outputs.has_backend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      LLM_FAKE: "true"
+      TELEMETRY_ENABLED: "false"
+      APP_ENV: test
+      # Kapsam eşiği (NFR-15 hedefi %70). Sprint 1'de 0, Sprint 3'te 70'e çekilecek.
+      COVERAGE_MIN: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.5.x"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Python 3.12
+        run: uv python install 3.12
+      - name: Bağımlılıklar (lock'tan, değiştirmeden)
+        run: uv sync --frozen
+      - name: ruff lint
+        run: uv run ruff check --output-format=github .
+      - name: ruff format
+        run: uv run ruff format --check .
+      - name: mypy (strict)
+        run: uv run mypy app
+      - name: Alembic tek head kontrolü
+        run: |
+          if [ ! -f alembic.ini ]; then echo "alembic.ini yok, atlandı"; exit 0; fi
+          heads=$(uv run alembic heads | grep -c "(head)" || true)
+          echo "alembic heads: $heads"
+          if [ "$heads" -gt 1 ]; then
+            echo "::error::Birden fazla Alembic head var. Migration'lar Muhammed tarafından birleştirilmeli."
+            exit 1
+          fi
+      - name: pytest (birim)
+        run: |
+          uv run pytest -m "not integration" \
+            --cov=app --cov-report=term --cov-report=xml \
+            --cov-fail-under="$COVERAGE_MIN"
+      - name: Eval koşucusu duman testi
+        if: hashFiles('evals/run_eval.py') != ''
+        run: uv run python ../evals/run_eval.py --target fake --limit 2 --out-dir /tmp/eval-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage
+          path: backend/coverage.xml
+          if-no-files-found: ignore
+
+  frontend:
+    needs: changes
+    if: >-
+      needs.changes.outputs.has_frontend == 'true' &&
+      (needs.changes.outputs.frontend == 'true' || needs.changes.outputs.api_contract == 'true')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: OpenAPI ↔ tipler senkron mu? (kural 11)
+        run: |
+          if [ ! -f ../docs/api/openapi.json ]; then echo "openapi.json yok, atlandı"; exit 0; fi
+          pnpm exec openapi-typescript ../docs/api/openapi.json -o lib/api/schema.d.ts
+          git diff --exit-code -- lib/api/schema.d.ts \
+            || { echo "::error::schema.d.ts güncel değil. 'make gen-api' çalıştırıp commit edin."; exit 1; }
+      - run: pnpm lint
+      - run: pnpm exec tsc --noEmit
+      - run: pnpm build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+
+  # Branch protection'daki tek zorunlu check.
+  ci-ok:
+    if: always()
+    needs: [changes, meta, backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sonuçları topla
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          failed=$(echo "$NEEDS" | jq '[.[] | select(.result != "success" and .result != "skipped")] | length')
+          if [ "$failed" -gt 0 ]; then echo "::error::$failed iş başarısız"; exit 1; fi
