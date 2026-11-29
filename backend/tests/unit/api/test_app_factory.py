@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-
 import httpx
 import pytest
 from fastapi import APIRouter, FastAPI
@@ -9,18 +7,12 @@ from fastapi import APIRouter, FastAPI
 from app.api.v1 import discover_routers
 from app.core.config import Settings
 from app.core.errors import AppError, NotFoundError
-from app.main import create_app
 
 
 @pytest.fixture
-def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
-    monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000,http://example.test")
-    return Settings(ENV="test", LOG_JSON=False)
-
-
-@pytest.fixture
-def app(settings: Settings) -> FastAPI:
-    application = create_app(settings)
+def app(app: FastAPI) -> FastAPI:
+    """Extend the shared app with probe routes that raise each error kind."""
+    application = app
     probe = APIRouter()
 
     @probe.get("/_probe/not-found")
@@ -43,19 +35,13 @@ def app(settings: Settings) -> FastAPI:
     return application
 
 
-@pytest.fixture
-async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
-
-
 async def test_health_ok(client: httpx.AsyncClient) -> None:
     response = await client.get("/api/v1/health")
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "ok"
     assert body["env"] == "test"
+    assert body["checks"] == {"database": "ok"}
 
 
 async def test_request_id_is_generated_and_echoed(client: httpx.AsyncClient) -> None:

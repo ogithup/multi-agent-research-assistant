@@ -1,0 +1,98 @@
+"""Report endpoints (FR-12..14, FR-17, FR-20).
+
+Sprint 1 contract stubs; GET /reports/{id} is implemented in S1-MU-3.
+"""
+
+from __future__ import annotations
+
+import uuid
+from typing import Annotated
+
+from fastapi import APIRouter, Query
+
+from app.api.deps import ERROR_RESPONSES, NOT_IMPLEMENTED_RESPONSE
+from app.core.errors import NotImplementedYetError
+from app.schemas.common import Page
+from app.schemas.report import (
+    AskRequest,
+    AskResponse,
+    ExportFormat,
+    ReportListItem,
+    ReportRead,
+    ReportTrace,
+)
+
+router = APIRouter(prefix="/reports", tags=["reports"])
+
+
+@router.get(
+    "",
+    response_model=Page[ReportListItem],
+    summary="Research history — FR-17",
+    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+)
+async def list_reports(
+    query: Annotated[str | None, Query(max_length=200)] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> Page[ReportListItem]:
+    raise NotImplementedYetError("Ships in S2-MU-3")
+
+
+@router.get(
+    "/{id}",
+    response_model=ReportRead,
+    summary="Report with its sources",
+    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+)
+async def get_report(id: uuid.UUID) -> ReportRead:
+    raise NotImplementedYetError("Ships in S1-MU-3")
+
+
+@router.delete(
+    "/{id}",
+    status_code=204,
+    summary="Soft-delete a report from history — FR-17",
+    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+)
+async def delete_report(id: uuid.UUID) -> None:
+    raise NotImplementedYetError("Ships in S2-MU-3")
+
+
+@router.post(
+    "/{id}/ask",
+    response_model=AskResponse,
+    summary="Follow-up question over the report's sources — FR-14",
+    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+)
+async def ask_report(id: uuid.UUID, body: AskRequest) -> AskResponse:
+    raise NotImplementedYetError("Ships in S3-MU-3")
+
+
+@router.get(
+    "/{id}/export",
+    summary="Export as PDF or Markdown — FR-13",
+    responses={
+        200: {
+            "description": "The exported file",
+            "content": {
+                "application/pdf": {"schema": {"type": "string", "format": "binary"}},
+                "text/markdown": {"schema": {"type": "string"}},
+            },
+        },
+        **ERROR_RESPONSES,
+        **NOT_IMPLEMENTED_RESPONSE,
+    },
+)
+async def export_report(id: uuid.UUID, format: ExportFormat = "md") -> None:
+    raise NotImplementedYetError("Ships in S4-MU-2")
+
+
+@router.get(
+    "/{id}/trace",
+    response_model=ReportTrace,
+    summary="Agent steps, tokens and timings — FR-20",
+    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+)
+async def get_report_trace(id: uuid.UUID) -> ReportTrace:
+    raise NotImplementedYetError("Ships in S3-MU-3")

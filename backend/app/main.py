@@ -17,6 +17,8 @@ from app.api.v1 import build_api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
+from app.core.openapi import install as install_openapi
+from app.db.session import Database
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -26,7 +28,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
-        yield
+        if getattr(app.state, "db", None) is None:
+            app.state.db = Database(settings.DATABASE_URL, echo=settings.DATABASE_ECHO)
+        try:
+            yield
+        finally:
+            await app.state.db.dispose()
 
     app = FastAPI(
         title=settings.APP_NAME,
@@ -39,6 +46,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
+    # Tests may inject their own Database before startup; see tests/conftest.py.
+    app.state.db = None
 
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
@@ -51,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     register_exception_handlers(app)
     app.include_router(build_api_router(), prefix=settings.API_V1_PREFIX)
+    install_openapi(app)
     return app
 
 
