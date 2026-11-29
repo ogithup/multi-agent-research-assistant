@@ -46,6 +46,13 @@ class Settings(BaseSettings):
     DATABASE_ECHO: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
 
+    # --- research jobs (Sprint 1: in-process BackgroundTasks) --------------
+    # Fixed developer account used until auth ships (S4-MU-1).
+    DEV_USER_EMAIL: str = "dev@mara.local"
+    # true: deterministic fake pipeline, no LLM/search API keys needed (UI work, demos).
+    USE_FAKE_RUNNER: bool = False
+    JOB_TIMEOUT_SECONDS: float = Field(default=600, gt=0)
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

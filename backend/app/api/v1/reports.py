@@ -1,6 +1,6 @@
 """Report endpoints (FR-12..14, FR-17, FR-20).
 
-Sprint 1 contract stubs; GET /reports/{id} is implemented in S1-MU-3.
+GET /reports/{id} is implemented (S1-MU-3); the rest are contract stubs.
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from app.api.deps import ERROR_RESPONSES, NOT_IMPLEMENTED_RESPONSE
+from app.api.deps import ERROR_RESPONSES, NOT_IMPLEMENTED_RESPONSE, CurrentUser, DbSession
 from app.core.errors import NotImplementedYetError
 from app.schemas.common import Page
 from app.schemas.report import (
@@ -21,6 +21,7 @@ from app.schemas.report import (
     ReportRead,
     ReportTrace,
 )
+from app.services import report_service
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -45,8 +46,8 @@ async def list_reports(
     summary="Report with its sources",
     responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
 )
-async def get_report(id: uuid.UUID) -> ReportRead:
-    raise NotImplementedYetError("Ships in S1-MU-3")
+async def get_report(id: uuid.UUID, session: DbSession, user: CurrentUser) -> ReportRead:
+    return await report_service.get_report(session, user, id)
 
 
 @router.delete(

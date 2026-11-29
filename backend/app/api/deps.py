@@ -11,6 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import ErrorResponse
 from app.db.session import Database
+from app.models import User
+from app.services.runner import ResearchRunner, load_runner
+from app.services.users import get_or_create_user
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -38,6 +41,27 @@ async def get_db(db: Annotated[Database, Depends(get_database)]) -> AsyncIterato
 
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
+
+
+async def get_current_user(session: DbSession, settings: AppSettings) -> User:
+    """Sprints 1-3: every request acts as the fixed developer user.
+
+    Replaced by JWT authentication in S4-MU-1 without changing the routers.
+    """
+    return await get_or_create_user(session, settings.DEV_USER_EMAIL)
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_runner(request: Request) -> ResearchRunner:
+    """Resolve the research runner once per app (tests may preset ``app.state.runner``)."""
+    runner: ResearchRunner | None = getattr(request.app.state, "runner", None)
+    if runner is None:
+        runner = load_runner(request.app.state.settings)
+        request.app.state.runner = runner
+    return runner
+
 
 # Reusable OpenAPI error documentation for route decorators.
 ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
