@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from itertools import groupby
 
 import pymupdf
 
@@ -34,6 +36,84 @@ class PdfResult:
     pages: tuple[PdfPage, ...]
 
 
+@dataclass(frozen=True)
+class _TextBlock:
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    text: str
+
+    def column(self, midpoint: float) -> int:
+        if self.x1 <= midpoint:
+            return -1
+        if self.x0 >= midpoint:
+            return 1
+        return 0
+
+
+def _combine_lines(lines: list[_TextBlock]) -> _TextBlock:
+    return _TextBlock(
+        min(line.x0 for line in lines),
+        min(line.y0 for line in lines),
+        max(line.x1 for line in lines),
+        max(line.y1 for line in lines),
+        "\n".join(line.text for line in lines),
+    )
+
+
+def _text_blocks(page: pymupdf.Page, midpoint: float) -> Iterator[_TextBlock]:
+    layout = page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT)  # type: ignore[no-untyped-call]
+    for block in layout["blocks"]:
+        lines: list[_TextBlock] = []
+        for line in block.get("lines", []):
+            text = "".join(span["text"] for span in line["spans"]).strip()
+            if text:
+                x0, y0, x1, y1 = line["bbox"]
+                lines.append(_TextBlock(x0, y0, x1, y1, text))
+        if not lines:
+            continue
+
+        columns = {line.column(midpoint) for line in lines}
+        # MuPDF can merge adjacent lines from both columns into a single block.
+        # Keep aligned header/footer fragments together as a full-width block.
+        if (
+            columns == {-1, 1}
+            and max(line.y0 for line in lines) - min(line.y0 for line in lines) > 2
+        ):
+            for _, group in groupby(lines, lambda line: line.column(midpoint)):
+                yield _combine_lines(list(group))
+        else:
+            yield _combine_lines(lines)
+
+
+def _page_text(page: pymupdf.Page) -> str:
+    midpoint = page.cropbox.width / 2
+    text_blocks = sorted(_text_blocks(page, midpoint), key=lambda block: (block.y0, block.x0))
+    ordered: list[str] = []
+    has_columns = False
+    # Full-width titles and sections interrupt the column flow.
+    for spans_gutter, group in groupby(text_blocks, lambda block: block.column(midpoint) == 0):
+        band = list(group)
+        if not spans_gutter:
+            left = [block for block in band if block.column(midpoint) < 0]
+            right = [block for block in band if block.column(midpoint) > 0]
+            if (
+                left
+                and right
+                and left[0].y0 < max(block.y1 for block in right)
+                and right[0].y0 < max(block.y1 for block in left)
+            ):
+                band = left + right
+                has_columns = True
+        ordered.extend(block.text for block in band)
+    if has_columns:
+        return "\n\n".join(ordered)
+    # Preserve PyMuPDF's conventional text flow on pages without paired columns.
+    text: str = page.get_text("text", sort=True)  # type: ignore[no-untyped-call]
+    return text.strip()
+
+
 def extract_pdf(body: bytes) -> tuple[PdfPage, ...]:
     if b"%PDF-" not in body[:1024]:
         raise PdfError("The response has no PDF header")
@@ -46,7 +126,7 @@ def extract_pdf(body: bytes) -> tuple[PdfPage, ...]:
             if document.page_count > _MAX_PAGES:
                 raise PdfError("The PDF exceeds the page limit")
             for index in range(document.page_count):
-                text = document.get_page_text(index, sort=True).strip()
+                text = _page_text(document[index])
                 chars += len(text)
                 if chars > _MAX_CHARS:
                     raise PdfError("The PDF exceeds the extracted text limit")

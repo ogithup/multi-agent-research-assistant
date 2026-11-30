@@ -43,6 +43,33 @@ async def test_pdf_uses_safe_download_and_preserves_page_numbers(
         await PdfTool(too_small).run(url=url)
 
 
+def test_pdf_reads_each_column_before_moving_to_the_next() -> None:
+    heading = "Evaluation of mobile face recognition in a two-column paper"
+    left_start = "The mobile models"
+    left_end = "exceed 99.70 percent on LFW."
+    left_second = "This comparison closes the left column."
+    right_start = "3.1 EdgeFace Architecture"
+    right_second = "This discussion closes the right column."
+    with pymupdf.open() as document:  # type: ignore[no-untyped-call]
+        document.new_page().insert_text((50, 72), "Ordinary single-column page.")
+        document.new_page()
+        page = document.new_page(width=612, height=792)
+        page.insert_text((50, 52), heading, fontsize=13)
+        # Deliberately alternate columns in the content stream. The right heading
+        # also overlaps the first left paragraph vertically.
+        page.insert_text((320, 96), right_start)
+        page.insert_text((50, 93), f"{left_start}\n{left_end}")
+        page.insert_text((320, 160), right_second)
+        page.insert_text((50, 180), left_second)
+        pages = extract_pdf(document.tobytes())
+
+    assert pages[0] == PdfPage(1, "Ordinary single-column page.")
+    assert pages[1] == PdfPage(
+        3,
+        "\n\n".join([heading, f"{left_start}\n{left_end}", left_second, right_start, right_second]),
+    )
+
+
 @pytest.mark.parametrize("body", [b"<html>not a PDF</html>", b"%PDF-1.7\nbroken"])
 def test_pdf_rejects_non_pdf_or_malformed_bytes(body: bytes) -> None:
     with pytest.raises(PdfError, match="PDF"):
