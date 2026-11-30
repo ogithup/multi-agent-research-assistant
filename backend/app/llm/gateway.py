@@ -14,6 +14,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from app.llm.pricing import compute_cost
+from app.llm.usage import record_usage
 from app.orchestrator.contracts import CostEntry, CostLedger
 
 T = TypeVar("T", bound=BaseModel)
@@ -208,5 +209,6 @@ class LLMGateway:
             ),
         )
         self.ledger = self.ledger.add(entry)
+        record_usage(entry)
         if self._on_cost:
             await self._on_cost(entry)
