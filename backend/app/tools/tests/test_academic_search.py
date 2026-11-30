@@ -53,7 +53,7 @@ async def test_semantic_scholar_normalizes_metadata(monkeypatch: pytest.MonkeyPa
                     "authors": [{"name": "First Author"}],
                     "year": 2023,
                     "citationCount": 14,
-                    "externalIds": {"DOI": "10.1000/edgeface"},
+                    "externalIds": {"DOI": "10.1000/edgeface", "CorpusId": 259342000},
                     "openAccessPdf": {"url": "https://arxiv.org/pdf/2307.01838"},
                 },
                 {

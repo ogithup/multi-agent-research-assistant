@@ -26,8 +26,13 @@ class _Paper(BaseModel):
     authors: list[_Author] | None = None
     year: int | None = None
     citation_count: int | None = Field(default=None, alias="citationCount", ge=0)
-    external_ids: dict[str, str | None] | None = Field(default=None, alias="externalIds")
+    external_ids: dict[str, str | int | None] | None = Field(default=None, alias="externalIds")
     open_access_pdf: _OpenAccessPdf | None = Field(default=None, alias="openAccessPdf")
+
+    @property
+    def doi(self) -> str | None:
+        doi = (self.external_ids or {}).get("DOI")
+        return doi if isinstance(doi, str) and doi else None
 
 
 class _SearchResponse(BaseModel):
@@ -65,7 +70,7 @@ class SemanticScholarTool:
                 title=paper.title,
                 snippet=paper.abstract or "",
                 score=1.0 / rank,
-                doi=(paper.external_ids or {}).get("DOI") or None,
+                doi=paper.doi,
                 authors=tuple(author.name for author in paper.authors or []),
                 year=paper.year,
                 citation_count=paper.citation_count,
