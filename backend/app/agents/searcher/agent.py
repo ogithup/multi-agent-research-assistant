@@ -70,7 +70,7 @@ def _to_hit(
     doi_field = _field(result, "doi")
     doi = normalize_doi(doi_field) if isinstance(doi_field, str) else None
     score = _field(result, "score")
-    if not isinstance(score, (int, float)) or not math.isfinite(score):
+    if not isinstance(score, int | float) or not math.isfinite(score):
         score = 1 / rank
     return _Hit(
         identity=identity,
