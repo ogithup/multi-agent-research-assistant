@@ -16,6 +16,7 @@ from app.models import JobEvent
 from app.services.fake_runner import FAKE_SOURCES
 from app.services.fake_runner import run_research as fake_run_research
 from app.services.runner import ResearchJobInput, RunnerResult, graph_runner
+from app.tools.base import ToolError
 
 QUESTION = (
     "Mobil cihazlar için EdgeFace ve GhostFaceNet'i doğruluk, model boyutu ve gecikme "
@@ -111,23 +112,27 @@ def _search(query: str, max_results: int) -> list[dict[str, str]]:
     ]
 
 
+def _pdf(url: str) -> dict[str, str]:
+    raise ToolError("no PDF")  # the Reader then falls back to the abstract page
+
+
 def _fetch(url: str) -> dict[str, str]:
     if "paywall" in url:
-        raise RuntimeError("403 paywall")
+        raise ToolError("403 paywall")  # what the real fetch tool raises
     return {"text": f"content of {url}"}
 
 
-async def test_real_mvp_graph_end_to_end(
+async def test_real_graph_end_to_end(
     app: FastAPI,
     client: httpx.AsyncClient,
     database: Database,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """API → Oğuz's MVP graph (FakeLLM + fake tools) → stored report and events."""
+    """API → Oğuz's graph (FakeLLM + fake tools) → stored report and events."""
     monkeypatch.setattr("app.orchestrator.graph.has_agent", lambda name: False)  # fallback writer
     app.state.runner = graph_runner(
         llm_factory=lambda job: FakeLLM({"writer": "## Bulgular\nEdgeFace [1], GhostFaceNets [2]"}),
-        tools=_Tools(web_search=_FakeTool(_search), fetch=_FakeTool(_fetch)),
+        tools=_Tools(web_search=_FakeTool(_search), fetch=_FakeTool(_fetch), pdf=_FakeTool(_pdf)),
     )
 
     created = await client.post("/api/v1/research", json={"question": QUESTION})
