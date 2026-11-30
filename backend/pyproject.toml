@@ -28,6 +28,7 @@ dependencies = [
     # Orkestrasyon / LLM
     "langgraph>=0.2.50",
     "langgraph-checkpoint-postgres>=2.0",
+    "psycopg[binary]>=3.2",  # slim imajda libpq yok; Postgres checkpointer bunsuz import edilemez
     "litellm>=1.55",
     "pyyaml>=6.0",
     # Araçlar
