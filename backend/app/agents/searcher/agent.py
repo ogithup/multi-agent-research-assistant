@@ -12,7 +12,13 @@ from typing import Any, ClassVar, cast
 from pydantic import BaseModel, Field
 
 from app.agents.base import AgentContext
-from app.agents.searcher.normalization import canonical_url, doi_from_url, normalize_doi
+from app.agents.searcher.normalization import (
+    arxiv_identity_from_id,
+    arxiv_identity_from_url,
+    canonical_url,
+    doi_from_url,
+    normalize_doi,
+)
 from app.llm.gateway import BudgetExceededError
 from app.orchestrator.contracts import AgentError, SourceCandidate, SourceType, SubQuestion
 from app.orchestrator.registry import register_agent
@@ -36,6 +42,7 @@ class _Queries(BaseModel):
 class _Hit:
     identity: str
     candidate: SourceCandidate
+    arxiv_identity: str | None = None
 
 
 def _unique_queries(queries: list[str]) -> list[str]:
@@ -51,6 +58,14 @@ def _field(result: object, name: str, default: Any = None) -> Any:
     if isinstance(result, Mapping):
         return result.get(name, default)
     return getattr(result, name, default)
+
+
+def _semantic_arxiv_identity(result: object, url: str, pdf_url: object) -> str | None:
+    # Prefer identifiers to open-access links when Semantic Scholar sends both.
+    arxiv_id = _field(result, "arxiv_id")
+    declared = arxiv_identity_from_id(arxiv_id) if isinstance(arxiv_id, str) else None
+    pdf_identity = arxiv_identity_from_url(pdf_url) if isinstance(pdf_url, str) else None
+    return arxiv_identity_from_url(url) or declared or pdf_identity
 
 
 def _to_hit(
@@ -74,6 +89,11 @@ def _to_hit(
         score = 1 / rank
     return _Hit(
         identity=identity,
+        arxiv_identity=(
+            _semantic_arxiv_identity(result, url, pdf_url)
+            if source_type is SourceType.SEMANTIC_SCHOLAR
+            else None
+        ),
         candidate=SourceCandidate(
             url=url,
             title=str(_field(result, "title") or url),
@@ -99,6 +119,8 @@ def _ranked_candidates(hits: list[_Hit]) -> list[SourceCandidate]:
 
     for index, hit in enumerate(hits):
         identities = [f"url:{hit.identity}"]
+        if hit.arxiv_identity:
+            identities.append(f"url:{hit.arxiv_identity}")
         if hit.candidate.doi:
             identities.append(f"doi:{hit.candidate.doi}")
         for identity in identities:
@@ -113,8 +135,14 @@ def _ranked_candidates(hits: list[_Hit]) -> list[SourceCandidate]:
         group = root(index)
         candidate = hits[index].candidate
         best.setdefault(group, candidate)
-        if candidate.doi:
-            dois.setdefault(group, candidate.doi)
+        if candidate.doi and (
+            group not in dois
+            or (
+                dois[group].startswith("10.48550/arxiv.")
+                and not candidate.doi.startswith("10.48550/arxiv.")
+            )
+        ):
+            dois[group] = candidate.doi
         if candidate.source_type is SourceType.ARXIV:
             arxiv.setdefault(group, candidate)
     return [

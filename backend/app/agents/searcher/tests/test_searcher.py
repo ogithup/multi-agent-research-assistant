@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import pytest
+import respx
 
 from app.agents.base import AgentContext
 from app.agents.searcher.agent import SearcherAgent
@@ -13,6 +14,7 @@ from app.orchestrator.contracts import ResearchParams, ResearchPlan, SourceType,
 from app.orchestrator.registry import get_agent
 from app.orchestrator.state import initial_state
 from app.tools.base import ToolError
+from app.tools.semantic_scholar import SEMANTIC_SCHOLAR_URL, SemanticScholarTool
 
 
 @dataclass
@@ -99,6 +101,78 @@ async def test_missing_provider_and_failed_query_keep_local_results() -> None:
         "arxiv search failed (ToolError)",
     }
     assert not state["candidates"]
+
+
+@pytest.mark.parametrize(
+    ("arxiv_id", "open_access_pdf", "preprint_doi", "merged"),
+    [
+        (None, "https://arxiv.org/pdf/2307.01838", None, True),
+        ("2307.01838v1", None, "10.48550/arXiv.2307.01838", True),
+        ("2307.01839", "https://arxiv.org/pdf/2307.01838", None, False),
+        (None, "https://arxiv.org.example.com/pdf/2307.01838", None, False),
+        (None, "https://arxiv.org:8443/pdf/2307.01838", None, False),
+    ],
+    ids=["open-access", "external-id", "conflicting-metadata", "lookalike-host", "custom-port"],
+)
+@respx.mock
+async def test_merge_preprint_with_semantic_scholar_publication(
+    arxiv_id: str | None,
+    open_access_pdf: str | None,
+    preprint_doi: str | None,
+    merged: bool,
+) -> None:
+    publication_doi = "10.1109/TBIOM.2024.3352164"
+    respx.get(SEMANTIC_SCHOLAR_URL).respond(
+        json={
+            "data": [
+                {
+                    "title": "EdgeFace",
+                    "url": "https://www.semanticscholar.org/paper/abc",
+                    "externalIds": {"DOI": publication_doi, "ArXiv": arxiv_id},
+                    "openAccessPdf": {"url": open_access_pdf},
+                }
+            ]
+        }
+    )
+    state = initial_state(
+        job_id="j",
+        user_id="u",
+        question="EdgeFace",
+        params=ResearchParams(source_types=[SourceType.ARXIV, SourceType.SEMANTIC_SCHOLAR]),
+    )
+    pdf_url = "https://arxiv.org/pdf/2307.01838v2"
+    result = await SearcherAgent().run(
+        state,
+        AgentContext(
+            llm=FakeLLM({"searcher": {"queries": ["EdgeFace"]}}),
+            tools={
+                "arxiv": SearchTool(
+                    [
+                        {
+                            "url": "https://arxiv.org/abs/2307.01838v2",
+                            "pdf_url": pdf_url,
+                            "title": "EdgeFace",
+                            "doi": preprint_doi,
+                            "score": 1.0,
+                        }
+                    ]
+                ),
+                "semantic_scholar": SemanticScholarTool(api_key=""),
+            },
+        ),
+    )
+
+    assert not result["errors"]
+    candidates = result["candidates"]
+    assert len(candidates) == (1 if merged else 2)
+    preprint = candidates[0]
+    assert preprint.url == pdf_url
+    assert preprint.source_type is SourceType.ARXIV
+    if merged:
+        assert preprint.doi == publication_doi.lower()
+    else:
+        assert preprint.doi is None
+        assert candidates[1].doi == publication_doi.lower()
 
 
 async def test_planned_questions_search_concurrently_and_filter_sources() -> None:

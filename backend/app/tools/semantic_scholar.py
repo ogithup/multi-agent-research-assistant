@@ -70,6 +70,11 @@ class SemanticScholarTool:
                 year=paper.year,
                 citation_count=paper.citation_count,
                 pdf_url=(paper.open_access_pdf.url or None) if paper.open_access_pdf else None,
+                arxiv_id=(
+                    arxiv_id
+                    if isinstance(arxiv_id := (paper.external_ids or {}).get("ArXiv"), str)
+                    else None
+                ),
             )
             for rank, paper in enumerate(response.data[:max_results], start=1)
         ]
