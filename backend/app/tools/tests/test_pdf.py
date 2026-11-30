@@ -12,7 +12,7 @@ from app.tools.pdf import PdfError, PdfPage, PdfTool, extract_pdf
 async def test_pdf_uses_safe_download_and_preserves_page_numbers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    with pymupdf.open() as document:
+    with pymupdf.open() as document:  # type: ignore[no-untyped-call]
         document.new_page()
         document.new_page().insert_text((60, 80), "EdgeFace reached 99.73 percent on LFW.")
         body = document.tobytes()

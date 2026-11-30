@@ -40,7 +40,7 @@ def extract_pdf(body: bytes) -> tuple[PdfPage, ...]:
     pages: list[PdfPage] = []
     chars = 0
     try:
-        with pymupdf.open(stream=body, filetype="pdf") as document:
+        with pymupdf.open(stream=body, filetype="pdf") as document:  # type: ignore[no-untyped-call]
             if not document.is_pdf or document.needs_pass:
                 raise PdfError("Expected a readable PDF without password protection")
             if document.page_count > _MAX_PAGES:
