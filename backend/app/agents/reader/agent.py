@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import re
-from collections.abc import Iterator, Mapping
+from collections.abc import Mapping
 from itertools import zip_longest
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
 from app.agents.base import AgentContext, ToolRegistryLike
+from app.agents.reader.evidence import EvidenceDocument, content_blocks, select_evidence
 from app.orchestrator.contracts import (
     AgentError,
     AgentEvent,
@@ -23,16 +23,8 @@ from app.tools.base import ToolError
 from app.tools.fetch import BinaryContentError
 from app.tools.pdf import PdfResult
 
-_MAX_QUOTE_CHARS = 400
-_MAX_EVIDENCE = 3
 _MAX_HTML_CHARS = 250_000
 _READ_LIMIT = {Depth.QUICK: 4, Depth.STANDARD: 8, Depth.DEEP: 12}
-_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n\s*\n")
-_WORDS = re.compile(r"[^\W_]{3,}")
-_STOP_WORDS = frozenset(
-    "and are can does for from how that the this was were what when which with "  # noqa: SIM905
-    "bir bunu hangi kadar nasıl nedir olarak olan veya için ile göre".split()
-)
 
 
 def _pdf_blocks(result: PdfResult) -> list[tuple[str, str]]:
@@ -74,44 +66,6 @@ async def _read_blocks(tools: ToolRegistryLike, url: str) -> list[tuple[str, str
     return [(f"paragraph {index}", text) for index, text in enumerate(paragraphs, 1)]
 
 
-def _passages(text: str) -> Iterator[str]:
-    for sentence in _SENTENCE_BREAK.split(text):
-        remaining = sentence.strip()
-        while len(remaining) > _MAX_QUOTE_CHARS:
-            end = remaining.rfind(" ", 0, _MAX_QUOTE_CHARS) + 1 or _MAX_QUOTE_CHARS
-            yield remaining[:end].rstrip()
-            remaining = remaining[end:].lstrip()
-        if remaining:
-            yield remaining
-
-
-def _evidence(
-    source: Source, sub_question_id: str, question: str, blocks: list[tuple[str, str]]
-) -> list[Evidence]:
-    question_terms = set(_WORDS.findall(question.casefold())) - _STOP_WORDS
-    if not question_terms:
-        return []
-    matches: dict[tuple[str, str], float] = {}
-    for location, text in blocks:
-        for quote in _passages(text):
-            hits = question_terms.intersection(_WORDS.findall(quote.casefold()))
-            if hits:
-                matches[(location, quote)] = len(hits) / len(question_terms)
-    ranked = sorted(matches, key=matches.__getitem__, reverse=True)[:_MAX_EVIDENCE]
-    return [
-        Evidence(
-            id=f"e-{uuid5(NAMESPACE_URL, repr((source.id, sub_question_id, location, quote)))}",
-            source_id=source.id,
-            sub_question_id=sub_question_id,
-            quote=quote,
-            location=location,
-            claim=quote,
-            score=matches[(location, quote)],
-        )
-        for location, quote in ranked
-    ]
-
-
 @register_agent("reader")
 class ReaderAgent:
     name = "reader"
@@ -121,11 +75,11 @@ class ReaderAgent:
         if tools is None:
             raise RuntimeError("Reader requires a tool registry")
         plan = state["plan"]
-        questions = {item.id: item.text for item in plan.sub_questions} if plan else {}
+        questions = {item.id: item for item in plan.sub_questions} if plan else {}
         sources = {source.url: source for source in state["sources"]}
         previous_reads = {(item.source_id, item.sub_question_id) for item in state["evidence"]}
         cited_sources = {source_id for source_id, _ in previous_reads}
-        evidence: list[Evidence] = []
+        documents: dict[str, list[EvidenceDocument]] = {}
         errors: list[AgentError] = []
         groups: dict[str, dict[str, SourceCandidate]] = {}
         by_question: dict[str, list[str]] = {}
@@ -173,9 +127,9 @@ class ReaderAgent:
                 continue
 
             sources[url] = source.model_copy(update={"content": content})
+            document = EvidenceDocument(sources[url], content_blocks(blocks))
             for sub_question_id in pending:
-                question = questions.get(sub_question_id, state["question"])
-                evidence.extend(_evidence(sources[url], sub_question_id, question, blocks))
+                documents.setdefault(sub_question_id, []).append(document)
             if existing is None or not existing.accessible:
                 await ctx.emit(
                     AgentEvent(
@@ -184,4 +138,16 @@ class ReaderAgent:
                     )
                 )
 
+        evidence: list[Evidence] = []
+        for sub_question_id, question_documents in documents.items():
+            sub_question = questions.get(sub_question_id)
+            evidence.extend(
+                await select_evidence(
+                    ctx,
+                    sub_question_id,
+                    sub_question.text if sub_question else state["question"],
+                    sub_question.queries if sub_question else [],
+                    question_documents,
+                )
+            )
         return {"sources": list(sources.values()), "evidence": evidence, "errors": errors}
