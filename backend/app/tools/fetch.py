@@ -21,11 +21,16 @@ _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 _MAX_REDIRECTS = 3
 _CONNECT_TIMEOUT = 3.0
 _HTML_TYPES = {"text/html", "application/xhtml+xml"}
+_PDF_TYPES = {"application/pdf", "application/octet-stream"}
 _PUBLIC_IPV6_SPACE = IPv6Network("2000::/3")
 
 
 class FetchError(ToolError):
     """The requested page could not be fetched or read safely."""
+
+
+class BinaryContentError(FetchError):
+    """The response may be a PDF and needs the PDF reader."""
 
 
 @dataclass(frozen=True)
@@ -70,7 +75,7 @@ async def _resolve_public_addresses(host: str, port: int) -> list[IPv4Address | 
     return addresses
 
 
-async def _read_text(response: httpx.Response, max_bytes: int) -> str:
+async def _read_body(response: httpx.Response, max_bytes: int) -> bytearray:
     encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
     if encoding not in {"identity", "gzip"}:
         raise FetchError("The response uses an unsupported content encoding")
@@ -109,12 +114,20 @@ async def _read_text(response: httpx.Response, max_bytes: int) -> str:
             chunk = decoder.unused_data
     if decoder is not None and not decoder.eof:
         raise FetchError("The gzip response ended before the stream was complete")
+    return body
 
+
+def _decode_text(body: bytearray, encoding: str) -> str:
     # Hand the extractor Unicode so it cannot decompress the input a second time.
     try:
-        return body.decode(response.encoding or "utf-8", errors="replace")
+        return body.decode(encoding, errors="replace")
     except LookupError:
         return body.decode("utf-8", errors="replace")
+
+
+def _content_type(response: httpx.Response) -> str:
+    value: str = response.headers.get("Content-Type", "")
+    return value.split(";", 1)[0].strip().lower()
 
 
 @register_tool("fetch")
@@ -133,9 +146,53 @@ class FetchTool:
         self._transport = transport
 
     async def run(self, *, url: str) -> FetchResult:
+        async with self._download(url, accept="text/html, application/xhtml+xml, text/plain") as (
+            target,
+            response,
+        ):
+            content_type = _content_type(response)
+            if content_type in _PDF_TYPES:
+                raise BinaryContentError("The response is not HTML or plain text")
+            if content_type not in _HTML_TYPES and content_type != "text/plain":
+                raise FetchError("The response is not HTML or plain text")
+            body = await _read_body(response, self._max_bytes)
+            text = _decode_text(body, response.encoding or "utf-8")
+            if content_type in _HTML_TYPES:
+                extracted = await asyncio.to_thread(
+                    extract, text, url=str(target), include_comments=False
+                )
+                text = extracted or ""
+            if not text.strip():
+                raise FetchError("The page contained no readable text")
+            return FetchResult(url=str(target), text=text.strip(), content_type=content_type)
+
+    async def download_pdf(self, *, url: str) -> tuple[str, bytes]:
+        """Download a candidate PDF using the same bounds as HTML."""
+        async with self._download(url, accept="application/pdf") as (target, response):
+            if _content_type(response) not in _PDF_TYPES:
+                raise FetchError("The response is not a PDF")
+            body = await _read_body(response, self._max_bytes)
+            return str(target), bytes(body)
+
+    @asynccontextmanager
+    async def _download(
+        self, url: str, *, accept: str
+    ) -> AsyncIterator[tuple[httpx.URL, httpx.Response]]:
         try:
             async with asyncio.timeout(self._timeout):
-                return await self._fetch(_validate_url(url))
+                target = _validate_url(url)
+                for _ in range(_MAX_REDIRECTS + 1):
+                    async with self._open_response(target, accept=accept) as response:
+                        if response.status_code in _REDIRECT_STATUSES:
+                            location = response.headers.get("Location")
+                            if not location:
+                                raise FetchError("The redirect has no destination")
+                            target = _validate_url(target.join(location))
+                            continue
+                        response.raise_for_status()
+                        yield target, response
+                        return
+                raise FetchError("The redirect limit was exceeded")
         except (TimeoutError, httpx.TimeoutException):
             raise FetchError("The fetch deadline was exceeded") from None
         except httpx.InvalidURL:
@@ -148,7 +205,9 @@ class FetchTool:
             raise FetchError("The page download failed") from None
 
     @asynccontextmanager
-    async def _open_response(self, target: httpx.URL) -> AsyncIterator[httpx.Response]:
+    async def _open_response(
+        self, target: httpx.URL, *, accept: str
+    ) -> AsyncIterator[httpx.Response]:
         host = target.raw_host.decode("ascii")
         addresses = await _resolve_public_addresses(host, _DEFAULT_PORTS[target.scheme])
         # A fresh client per hop prevents connection reuse between names sharing an IP.
@@ -171,7 +230,7 @@ class FetchTool:
                             target.copy_with(host=str(address)),
                             headers={
                                 "Host": target.netloc.decode("ascii"),
-                                "Accept": "text/html, application/xhtml+xml, text/plain",
+                                "Accept": accept,
                                 "Accept-Encoding": "gzip, identity",
                             },
                             extensions={"sni_hostname": host.rstrip(".")},
@@ -182,28 +241,3 @@ class FetchTool:
                 yield response
                 return
         raise FetchError("Could not connect to any verified address")
-
-    async def _fetch(self, target: httpx.URL) -> FetchResult:
-        for _ in range(_MAX_REDIRECTS + 1):
-            async with self._open_response(target) as response:
-                if response.status_code in _REDIRECT_STATUSES:
-                    location = response.headers.get("Location")
-                    if not location:
-                        raise FetchError("The redirect has no destination")
-                    target = _validate_url(target.join(location))
-                    continue
-                response.raise_for_status()
-                content_type = response.headers.get("Content-Type", "").split(";", 1)[0]
-                content_type = content_type.strip().lower()
-                if content_type not in _HTML_TYPES and content_type != "text/plain":
-                    raise FetchError("The response is not HTML or plain text")
-                text = await _read_text(response, self._max_bytes)
-            if content_type in _HTML_TYPES:
-                extracted = await asyncio.to_thread(
-                    extract, text, url=str(target), include_comments=False
-                )
-                text = extracted or ""
-            if not text.strip():
-                raise FetchError("The page contained no readable text")
-            return FetchResult(url=str(target), text=text.strip(), content_type=content_type)
-        raise FetchError("The redirect limit was exceeded")
