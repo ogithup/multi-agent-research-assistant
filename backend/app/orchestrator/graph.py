@@ -10,6 +10,9 @@ must not sink the job:
   writer    fails -> the job fails
 
 An exceeded budget always propagates (partial reports arrive with S3-OG-2).
+
+Cancellation (FR-16): the flag is checked before every node and polled while one
+runs; run_research then raises JobCancelledError carrying the partial state.
 """
 
 from __future__ import annotations
@@ -36,7 +39,7 @@ from app.orchestrator.contracts import (
     ResearchPlan,
     SubQuestion,
 )
-from app.orchestrator.events import agent_step_events, emit
+from app.orchestrator.events import CancelSignal, agent_step_events, emit
 from app.orchestrator.registry import get_agent, has_agent
 from app.orchestrator.state import ResearchState, initial_state
 
@@ -60,6 +63,19 @@ class GraphConfig:
     reader_timeout: float = 180
     analyst_timeout: float = 180
     writer_timeout: float = 180
+    cancel_poll_s: float = 1.0
+
+
+class JobCancelledError(Exception):
+    """The user cancelled the job; `state` holds what finished before that."""
+
+    def __init__(self, state: ResearchState) -> None:
+        super().__init__("job cancelled")
+        self.state = state
+
+
+class _CancelRequestedError(Exception):
+    """Raised inside a node that must not start because the flag is already set."""
 
 
 class _SearchTask(TypedDict):
@@ -136,13 +152,23 @@ def _safe_context(ctx: AgentContext) -> AgentContext:
     return replace(ctx, emit=safe_emit)
 
 
-def build_graph(ctx: AgentContext, config: GraphConfig | None = None) -> Any:
+def build_graph(
+    ctx: AgentContext,
+    config: GraphConfig | None = None,
+    *,
+    is_cancelled: Callable[[], Awaitable[bool]] | None = None,
+) -> Any:
     """Compile the pipeline with dependencies closed over from `ctx`."""
     config = config or GraphConfig()
     ctx = _safe_context(ctx)
     search_slots = asyncio.Semaphore(config.max_parallel_searchers)
 
+    async def checkpoint_cancel() -> None:
+        if is_cancelled is not None and await is_cancelled():
+            raise _CancelRequestedError
+
     async def plan(state: ResearchState) -> Update:
+        await checkpoint_cancel()
         try:
             update = await _run_step(
                 ctx,
@@ -181,6 +207,7 @@ def build_graph(ctx: AgentContext, config: GraphConfig | None = None) -> Any:
         sub_question = state["sub_question"]
         searcher = cast(Any, get_agent("searcher"))
         async with search_slots:
+            await checkpoint_cancel()
             try:
                 return await _run_step(
                     ctx,
@@ -197,6 +224,7 @@ def build_graph(ctx: AgentContext, config: GraphConfig | None = None) -> Any:
                 return {"errors": [_failure("searcher", exc, sub_question.id)]}
 
     async def optional(agent: str, state: ResearchState, deadline: float) -> Update:
+        await checkpoint_cancel()
         try:
             update = await _run_step(
                 ctx, agent, lambda: get_agent(agent).run(state, ctx), deadline=deadline
@@ -216,6 +244,8 @@ def build_graph(ctx: AgentContext, config: GraphConfig | None = None) -> Any:
         return await optional("analyst", state, config.analyst_timeout)
 
     async def write(state: ResearchState) -> Update:
+        await checkpoint_cancel()
+
         def call() -> Awaitable[Update]:
             if has_agent("writer"):
                 return get_agent("writer").run(state, ctx)
@@ -239,18 +269,67 @@ def build_graph(ctx: AgentContext, config: GraphConfig | None = None) -> Any:
     return graph.compile()
 
 
+_APPENDED = ("candidates", "evidence", "errors")  # keys with an operator.add reducer
+
+
+async def _execute(graph: Any, state: ResearchState, partial: dict[str, Any]) -> ResearchState:
+    """Run the graph, copying each finished node's update into `partial`."""
+    final: ResearchState = state
+    async for mode, chunk in graph.astream(state, stream_mode=["updates", "values"]):
+        if mode == "values":
+            final = chunk
+            continue
+        for update in chunk.values():
+            for key, value in (update or {}).items():
+                partial[key] = partial[key] + value if key in _APPENDED else value
+    return final
+
+
+async def _watch(is_cancelled: Callable[[], Awaitable[bool]], interval: float) -> None:
+    while not await is_cancelled():  # noqa: ASYNC110 - the flag lives in Redis
+        await asyncio.sleep(interval)  # noqa: ASYNC110 - the flag lives in Redis
+
+
 async def run_research(
-    job: ResearchJob, ctx: AgentContext, *, config: GraphConfig | None = None
+    job: ResearchJob,
+    ctx: AgentContext,
+    *,
+    config: GraphConfig | None = None,
+    cancel: CancelSignal | None = None,
 ) -> ResearchState:
     """Entry point used by the API/worker: run a job to completion and return the final state."""
+    config = config or GraphConfig()
     state = initial_state(
         job_id=job.job_id, user_id=job.user_id, question=job.question, params=job.params
     )
+    partial = cast("dict[str, Any]", dict(state))
+
+    async def is_cancelled() -> bool:
+        return cancel is not None and await cancel.is_cancelled(job.job_id)
+
+    graph = build_graph(ctx, config, is_cancelled=is_cancelled)
+    work = asyncio.create_task(_execute(graph, state, partial))
+    watcher = asyncio.create_task(_watch(is_cancelled, config.cancel_poll_s))
     try:
-        final: ResearchState = await build_graph(ctx, config).ainvoke(state)
+        await asyncio.wait({work, watcher}, return_when=asyncio.FIRST_COMPLETED)
+        # A watcher that finished normally saw the flag.
+        if not work.done() and watcher.exception() is None:
+            raise _CancelRequestedError
+        final = await work
+    except _CancelRequestedError:
+        work.cancel()
+        await asyncio.gather(work, return_exceptions=True)
+        partial.update(_cost(ctx))
+        await emit(ctx, "failed", error_code="CANCELLED")
+        raise JobCancelledError(cast(ResearchState, partial)) from None
     except Exception as exc:
         await emit(ctx, "failed", error_code=type(exc).__name__, message=str(exc))
         raise
+    finally:
+        # Also covers the caller cancelling us (job timeout).
+        work.cancel()
+        watcher.cancel()
+        await asyncio.gather(work, watcher, return_exceptions=True)
     report = final["report"]
     await emit(
         ctx,
