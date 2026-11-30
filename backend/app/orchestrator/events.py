@@ -15,13 +15,42 @@ import logging
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Any, Protocol
 
 from app.agents.base import AgentContext
 from app.llm.usage import Usage, usage_scope
 from app.orchestrator.contracts import AgentEvent, SSEEventType
 
 logger = logging.getLogger(__name__)
+
+CANCEL_KEY = "mara:cancel:{job_id}"
+CANCEL_TTL_S = 3600
+
+
+class CancelSignal(Protocol):
+    async def is_cancelled(self, job_id: str) -> bool: ...
+
+
+class RedisCancelSignal:
+    """Cancel flag shared by the API (sets it) and the worker (polls it), FR-16.
+
+    Takes a ``redis.asyncio.Redis`` client. The flag expires on its own, so a job
+    cancelled twice or never picked up leaves nothing behind.
+    """
+
+    def __init__(self, redis: Any) -> None:
+        self._redis = redis
+
+    async def request(self, job_id: str) -> None:
+        await self._redis.set(CANCEL_KEY.format(job_id=job_id), "1", ex=CANCEL_TTL_S)
+
+    async def is_cancelled(self, job_id: str) -> bool:
+        try:
+            return bool(await self._redis.exists(CANCEL_KEY.format(job_id=job_id)))
+        except Exception:
+            # An unreachable Redis must not kill running jobs.
+            logger.warning("cancel flag check failed", exc_info=True)
+            return False
 
 
 async def emit(ctx: AgentContext, type_: SSEEventType, /, **data: Any) -> None:
