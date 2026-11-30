@@ -22,6 +22,7 @@ class AcademicResult:
     year: int | None = None
     citation_count: int | None = None
     pdf_url: str | None = None
+    arxiv_id: str | None = None
 
 
 def validate_search(query: str, max_results: int) -> str:
