@@ -13,6 +13,9 @@ An exceeded budget always propagates (partial reports arrive with S3-OG-2).
 
 Cancellation (FR-16): the flag is checked before every node and polled while one
 runs; run_research then raises JobCancelledError carrying the partial state.
+
+Crash recovery (NFR-06): with a checkpointer, running a job id again continues
+after its last finished step.
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Any, TypedDict, cast
 
+from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
@@ -157,6 +161,7 @@ def build_graph(
     config: GraphConfig | None = None,
     *,
     is_cancelled: Callable[[], Awaitable[bool]] | None = None,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
 ) -> Any:
     """Compile the pipeline with dependencies closed over from `ctx`."""
     config = config or GraphConfig()
@@ -266,18 +271,38 @@ def build_graph(
     graph.add_edge("read", "analyze")
     graph.add_edge("analyze", "write")
     graph.add_edge("write", END)
-    return graph.compile()
+    return graph.compile(checkpointer=checkpointer)
 
 
 _APPENDED = ("candidates", "evidence", "errors")  # keys with an operator.add reducer
 
 
-async def _execute(graph: Any, state: ResearchState, partial: dict[str, Any]) -> ResearchState:
-    """Run the graph, copying each finished node's update into `partial`."""
-    final: ResearchState = state
-    async for mode, chunk in graph.astream(state, stream_mode=["updates", "values"]):
+async def _execute(
+    graph: Any, job_id: str, ctx: AgentContext, state: ResearchState, partial: dict[str, Any]
+) -> ResearchState:
+    """Run or resume the graph, copying each finished node's update into `partial`."""
+    config = {"configurable": {"thread_id": job_id}}
+    graph_input: ResearchState | None = state
+    options: dict[str, Any] = {}
+    if graph.checkpointer is not None:
+        options["durability"] = "sync"  # saved before the next step starts
+        saved = await graph.aget_state(config)
+        if saved.values:
+            partial.update(saved.values)
+            if not saved.next:
+                return cast(ResearchState, saved.values)  # already finished
+            graph_input = None  # continue where the last run stopped
+            # Keep what was already spent, so the job budget still holds.
+            if hasattr(ctx.llm, "ledger"):
+                ctx.llm.ledger = saved.values["cost"]
+
+    final = state
+    async for mode, chunk in graph.astream(
+        graph_input, config, stream_mode=["updates", "values"], **options
+    ):
         if mode == "values":
             final = chunk
+            partial.update(chunk)
             continue
         for update in chunk.values():
             for key, value in (update or {}).items():
@@ -296,6 +321,7 @@ async def run_research(
     *,
     config: GraphConfig | None = None,
     cancel: CancelSignal | None = None,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
 ) -> ResearchState:
     """Entry point used by the API/worker: run a job to completion and return the final state."""
     config = config or GraphConfig()
@@ -307,8 +333,8 @@ async def run_research(
     async def is_cancelled() -> bool:
         return cancel is not None and await cancel.is_cancelled(job.job_id)
 
-    graph = build_graph(ctx, config, is_cancelled=is_cancelled)
-    work = asyncio.create_task(_execute(graph, state, partial))
+    graph = build_graph(ctx, config, is_cancelled=is_cancelled, checkpointer=checkpointer)
+    work = asyncio.create_task(_execute(graph, job.job_id, ctx, state, partial))
     watcher = asyncio.create_task(_watch(is_cancelled, config.cancel_poll_s))
     try:
         await asyncio.wait({work, watcher}, return_when=asyncio.FIRST_COMPLETED)
