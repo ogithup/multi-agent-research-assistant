@@ -35,7 +35,7 @@ dependencies = [
     "trafilatura>=2.0",
     "pymupdf>=1.25",
     # Gözlemlenebilirlik (langfuse <3: self-hosted langfuse:2 imajıyla uyumlu SDK)
-    "langfuse>=2.50,<3",
+    "langfuse>=2.50,<5",
     "prometheus-client>=0.21",
     "structlog>=24.4",
     "sentry-sdk[fastapi]>=2.19",
