@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Frontend (Next.js 15). Build context: repo kökü.
-FROM node:22-alpine AS base
+FROM node:25-alpine AS base
 RUN corepack enable
 WORKDIR /srv/frontend
 
@@ -22,7 +22,7 @@ ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 RUN pnpm build
 
 # Prod: next.config'de `output: "standalone"` gerekir (Ezgi).
-FROM node:22-alpine AS prod
+FROM node:25-alpine AS prod
 WORKDIR /srv/frontend
 ENV NODE_ENV=production
 COPY --from=build /srv/frontend/.next/standalone ./
