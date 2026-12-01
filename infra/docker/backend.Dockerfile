@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # Backend (api + worker aynı imaj). Build context: repo kökü.
-FROM python:3.12-slim AS base
+FROM python:3.15-slim AS base
 COPY --from=ghcr.io/astral-sh/uv:0.5 /uv /uvx /usr/local/bin/
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
