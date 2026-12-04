@@ -3,10 +3,10 @@ from __future__ import annotations
 import uuid
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, Text, UniqueConstraint
+from sqlalchemy import ForeignKey, Integer, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, CreatedAtMixin, UUIDPrimaryKeyMixin
+from app.db.base import Base, CreatedAtMixin, JSONType, UUIDPrimaryKeyMixin
 
 if TYPE_CHECKING:
     from app.models.research_job import ResearchJob
@@ -22,6 +22,12 @@ class Report(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     title: Mapped[str] = mapped_column(Text)
     markdown: Mapped[str] = mapped_column(Text)
     summary: Mapped[str | None] = mapped_column(Text)
+    # FR-08: URLs the pipeline could not read (paywall, 403, ...) and whether the
+    # report was cut short (budget / cancel). Issue #37.
+    inaccessible_sources: Mapped[list[str]] = mapped_column(
+        JSONType, default=list, server_default="[]"
+    )
+    partial: Mapped[bool] = mapped_column(default=False, server_default=false())
     # reports.embedding (pgvector) is added with the RAG migration in Sprint 3 (S3-MU-1).
 
     job: Mapped[ResearchJob] = relationship(back_populates="report")
