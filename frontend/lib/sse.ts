@@ -187,58 +187,92 @@ export function useResearchEvents(
       const handleNamedEvent = (eventType: ResearchEventType) => (rawEvent: MessageEvent) => {
         if (isClosedByCleanup) return;
         const id = rawEvent.lastEventId || String(Date.now());
-cd ~/Desktop/multi-agent-research-assistant/frontend && pnpm exec tsc --noEmit && pnpm run lint
-cd ~/Desktop/multi-agent-research-assistant && git add frontend/lib/sse.ts && git commit -m "feat(frontend): add useResearchEvents SSE hook with reconnection and mock stream" && git push -u origin feat/ezgi/S2-EZ-1-sse-hook
-cd ~/Desktop/multi-agent-research-assistant && git checkout -b feat/ezgi/S2-EZ-2-live-research-page
-cd ~/Desktop/multi-agent-research-assistant/frontend && mkdir -p components/research && cat << 'EOF' > components/research/PlanCard.tsx
-"use client";
+        setLastEventId(id);
 
-export interface PlanSubQuestion {
-  id: string;
-  question: string;
-  queries?: string[];
-  source_types?: string[];
-}
+        let parsedPayload: Record<string, unknown> = {};
+        try {
+          parsedPayload = JSON.parse(rawEvent.data) as Record<string, unknown>;
+        } catch {
+          parsedPayload = { raw: rawEvent.data };
+        }
 
-export interface PlanCardProps {
-  subQuestions: PlanSubQuestion[];
-}
+        const item: ResearchStreamEvent = {
+          id,
+          type: eventType,
+          payload: parsedPayload,
+          ts:
+            typeof parsedPayload.ts === "string"
+              ? parsedPayload.ts
+              : new Date().toISOString(),
+        };
 
-export function PlanCard({ subQuestions }: PlanCardProps) {
-  return (
-    <section className="space-y-3 rounded-lg border p-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-sm font-semibold">Araştırma Planı (Salt Okunur)</h2>
-        <span className="text-xs text-muted-foreground">{subQuestions.length} alt soru</span>
-      </div>
+        setEvents((prev) => [...prev, item]);
 
-      {subQuestions.length === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Planner ajanı alt soruları oluşturuyor...
-        </p>
-      ) : (
-        <ol className="space-y-2 text-sm">
-          {subQuestions.map((item, idx) => (
-            <li key={item.id || idx} className="rounded-md border bg-muted/30 p-3">
-              <div className="font-medium">
-                {idx + 1}. {item.question}
-              </div>
-              {item.queries && item.queries.length > 0 && (
-                <div className="mt-1 flex flex-wrap gap-1.5">
-                  {item.queries.map((q) => (
-                    <span
-                      key={q}
-                      className="rounded bg-background px-2 py-0.5 font-mono text-xs text-muted-foreground border"
-                    >
-                      {q}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </li>
-          ))}
-        </ol>
-      )}
-    </section>
-  );
+        if (eventType === "completed" || eventType === "failed" || eventType === "cancelled") {
+          setStatus("closed");
+          es.close();
+        }
+      };
+
+      KNOWN_EVENT_TYPES.forEach((evType) => {
+        es.addEventListener(evType, handleNamedEvent(evType) as EventListener);
+      });
+
+      es.onmessage = (rawEvent: MessageEvent) => {
+        if (isClosedByCleanup) return;
+        const id = rawEvent.lastEventId || String(Date.now());
+        setLastEventId(id);
+
+        let parsedPayload: Record<string, unknown> = {};
+        let inferredType: ResearchEventType = "agent_started";
+        try {
+          parsedPayload = JSON.parse(rawEvent.data) as Record<string, unknown>;
+          if (
+            typeof parsedPayload.type === "string" &&
+            KNOWN_EVENT_TYPES.includes(parsedPayload.type as ResearchEventType)
+          ) {
+            inferredType = parsedPayload.type as ResearchEventType;
+          }
+        } catch {
+          parsedPayload = { raw: rawEvent.data };
+        }
+
+        const item: ResearchStreamEvent = {
+          id,
+          type: inferredType,
+          payload: parsedPayload,
+          ts:
+            typeof parsedPayload.ts === "string"
+              ? parsedPayload.ts
+              : new Date().toISOString(),
+        };
+
+        setEvents((prev) => [...prev, item]);
+      };
+
+      es.onerror = () => {
+        if (isClosedByCleanup) return;
+        es.close();
+        reconnectAttempts += 1;
+        setStatus("reconnecting");
+        setError("SSE bağlantısı kesildi, yeniden bağlanılıyor...");
+        const delayMs = Math.min(1000 * 2 ** Math.min(reconnectAttempts - 1, 4), 10000);
+        reconnectTimer = setTimeout(connect, delayMs);
+      };
+    };
+
+    connect();
+
+    return () => {
+      isClosedByCleanup = true;
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+      }
+      if (eventSource) {
+        eventSource.close();
+      }
+    };
+  }, [jobId, enabled, useMockStream]);
+
+  return { events, lastEventId, status, error };
 }
