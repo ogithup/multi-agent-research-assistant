@@ -1,15 +1,21 @@
-let starting: Promise<void> | null = null;
+export async function startMockWorker(): Promise<void> {
+  if (typeof window === "undefined") {
+    return;
+  }
 
-/** Start the mock API once; every caller waits for the same worker. */
-export function startMocks(): Promise<void> {
-  starting ??= (async () => {
-    try {
-      const { setupWorker } = await import("msw/browser");
-      const { handlers } = await import("./handlers");
-      await setupWorker(...handlers).start({ onUnhandledFrame: "bypass" });
-    } catch (error) {
-      console.warn("Mock API could not start", error);
-    }
-  })();
-  return starting;
+  try {
+    const mswModuleName = "msw/browser";
+    const { setupWorker } = (await import(/* webpackIgnore: true */ mswModuleName)) as {
+      setupWorker: (...handlers: unknown[]) => {
+        start: (options?: { onUnhandledRequest?: "bypass" | "warn" | "error" }) => Promise<unknown>;
+      };
+    };
+    const { handlers } = await import("./handlers");
+    const worker = setupWorker(...(Array.isArray(handlers) ? handlers : []));
+    await worker.start({ onUnhandledRequest: "bypass" });
+  } catch {
+    // Tarayicida MSW yuklu degilse sessizce devam et
+  }
 }
+
+export const startMocks = startMockWorker;
