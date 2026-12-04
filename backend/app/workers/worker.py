@@ -1,4 +1,4 @@
-"""ARQ worker entrypoint and lifecycle hooks (S2-MU-1, NFR-04, NFR-06).
+"""ARQ worker entrypoint and lifecycle hooks (S2-MU-1, S2-MU-2, NFR-04, NFR-06).
 
 Started by Docker Compose / CLI via::
 
@@ -24,6 +24,7 @@ from app.orchestrator.events import RedisCancelSignal
 from app.services import job_service
 from app.services.runner import ResearchRunner, load_runner
 from app.telemetry.metrics import start_worker_metrics_server
+from app.workers.publisher import RedisEventPublisher
 
 logger = structlog.get_logger(__name__)
 
@@ -39,7 +40,7 @@ def _parse_metrics_port() -> int | None:
 
 
 async def startup(ctx: dict[str, Any]) -> None:
-    """Initialize shared worker resources (DB pool, Redis cancel signal, checkpointer)."""
+    """Initialize shared worker resources (DB pool, Redis cancel/pubsub, checkpointer)."""
     settings: Settings = ctx.get("settings") or get_settings()
     ctx["settings"] = settings
     configure_logging(settings)
@@ -59,6 +60,9 @@ async def startup(ctx: dict[str, Any]) -> None:
 
     if "cancel_signal" not in ctx and "redis" in ctx:
         ctx["cancel_signal"] = RedisCancelSignal(ctx["redis"])
+
+    if "publisher" not in ctx and "redis" in ctx:
+        ctx["publisher"] = RedisEventPublisher(ctx["redis"])
 
     if "checkpointer" not in ctx and settings.DATABASE_URL.startswith(("postgresql", "postgres")):
         ctx["checkpointer"] = await stack.enter_async_context(
@@ -95,6 +99,7 @@ async def run_research_job(ctx: dict[str, Any], job_id: str) -> str:
     db: Database = ctx["db"]
     runner: ResearchRunner = ctx["runner"]
     cancel_signal = ctx.get("cancel_signal")
+    publisher = ctx.get("publisher")
     job_try = int(ctx.get("job_try", 1))
 
     final_status = await job_service.execute_research_job(
@@ -104,6 +109,7 @@ async def run_research_job(ctx: dict[str, Any], job_id: str) -> str:
         timeout_s=settings.JOB_TIMEOUT_SECONDS,
         cancel_signal=cancel_signal,
         allow_resume=job_try > 1,
+        publisher=publisher,
     )
     return final_status.value if final_status is not None else "missing"
 

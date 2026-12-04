@@ -37,9 +37,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
             app.state.arq_pool = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
             created_arq_pool = True
+        created_redis = False
+        if getattr(app.state, "redis", None) is None and settings.ENV != "test":
+            from redis.asyncio import Redis
+
+            app.state.redis = Redis.from_url(settings.REDIS_URL)
+            created_redis = True
         try:
             yield
         finally:
+            if created_redis and getattr(app.state, "redis", None) is not None:
+                await app.state.redis.aclose()
             if created_arq_pool and getattr(app.state, "arq_pool", None) is not None:
                 await app.state.arq_pool.aclose()
             await app.state.db.dispose()
@@ -55,9 +63,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redoc_url=None,
     )
     app.state.settings = settings
-    # Tests may inject their own Database / arq_pool before startup; see tests/conftest.py.
+    # Tests may inject their own Database / arq_pool / redis before startup; see tests/conftest.py.
     app.state.db = None
     app.state.arq_pool = None
+    app.state.redis = None
 
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(

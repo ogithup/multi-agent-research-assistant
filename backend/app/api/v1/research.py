@@ -29,6 +29,7 @@ from app.schemas.research import (
 )
 from app.services import job_service, research_service
 from app.services.runner import ResearchRunner
+from app.workers.publisher import RedisEventPublisher
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -54,12 +55,15 @@ async def create_research(
     if arq_pool is not None:
         await job_service.enqueue_research_job(arq_pool, job.id)
     else:
+        redis_client = getattr(request.app.state, "redis", None)
+        publisher = RedisEventPublisher(redis_client) if redis_client is not None else None
         background_tasks.add_task(
             job_service.execute_research_job,
             request.app.state.db,
             job.id,
             runner,
             timeout_s=settings.JOB_TIMEOUT_SECONDS,
+            publisher=publisher,
         )
     base = f"{settings.API_V1_PREFIX}/research/{job.id}"
     return ResearchCreated(
