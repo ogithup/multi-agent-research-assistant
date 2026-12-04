@@ -10,7 +10,8 @@ from typing import Any
 
 import structlog
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select
+from sqlalchemy import func, select
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -21,7 +22,7 @@ from app.db.session import Database
 from app.models import JobEvent, JobStatus, Report, ReportSource, ResearchJob, Source, User
 from app.orchestrator.contracts import AgentEvent, ResearchParams
 from app.schemas.research import JobError, ResearchCreate, ResearchJobRead
-from app.services.runner import ResearchJobInput, ResearchRunner, RunnerResult
+from app.services.runner import ResearchJobInput, ResearchRunner, RunnerResult, RunnerSource
 from app.telemetry import metrics
 from app.telemetry.context import bind_job
 
@@ -96,24 +97,72 @@ def make_event_sink(db: Database, job_id: uuid.UUID) -> EmitFn:
     return emit
 
 
+def _upsert_source_stmt(dialect_name: str, values: dict[str, Any]) -> Any:
+    """``INSERT ... ON CONFLICT (url) DO UPDATE`` for the ``sources`` table.
+
+    PostgreSQL is the real target; SQLite (unit tests) understands the same syntax.
+    Existing values win; a missing title/doi is filled in, ``fetched_at`` is set once.
+    """
+    if dialect_name == "postgresql":
+        insert_fn: Any = postgresql.insert
+    elif dialect_name == "sqlite":
+        insert_fn = sqlite.insert
+    else:
+        raise NotImplementedError(f"source upsert is not supported on {dialect_name!r}")
+    stmt = insert_fn(Source).values(**values)
+    return stmt.on_conflict_do_update(
+        index_elements=[Source.url],
+        set_={
+            "title": func.coalesce(stmt.excluded.title, Source.title),
+            "doi": func.coalesce(stmt.excluded.doi, Source.doi),
+            "fetched_at": func.coalesce(Source.fetched_at, stmt.excluded.fetched_at),
+        },
+    ).returning(Source.id)
+
+
 async def _upsert_sources(session: AsyncSession, result: RunnerResult) -> list[tuple[int, Source]]:
-    """Sources are shared across users: reuse an existing row with the same URL."""
-    linked: list[tuple[int, Source]] = []
+    """Sources are shared across users: reuse an existing row with the same URL.
+
+    Uses a single atomic ``INSERT ... ON CONFLICT`` per URL. The old
+    "SELECT, then INSERT" raced when two jobs found the same URL at the same time
+    (``uq_sources_url`` violation -> PERSISTENCE_ERROR, issue #36). URLs are written
+    in sorted order so concurrent transactions always take row locks in the same
+    order and cannot deadlock each other.
+    """
+    items: list[RunnerSource] = []
     seen_urls: set[str] = set()
     for item in sorted(result.sources, key=lambda s: s.n):
         if item.url in seen_urls:
             continue
         seen_urls.add(item.url)
-        source = await session.scalar(select(Source).where(Source.url == item.url))
-        if source is None:
-            source = Source(url=item.url, type=item.type.value)
-            session.add(source)
-        source.title = item.title or source.title
-        source.doi = item.doi or source.doi
-        source.fetched_at = source.fetched_at or utcnow()
-        linked.append((item.n, source))
-    await session.flush()
-    return linked
+        items.append(item)
+
+    dialect_name = session.get_bind().dialect.name
+    now = utcnow()
+    ids_by_url: dict[str, uuid.UUID] = {}
+    for item in sorted(items, key=lambda s: s.url):
+        values = {
+            "url": item.url,
+            "type": item.type.value,
+            "title": item.title or None,
+            "doi": item.doi or None,
+            "fetched_at": now,
+        }
+        source_id = await session.scalar(_upsert_source_stmt(dialect_name, values))
+        if source_id is None:  # pragma: no cover - RETURNING always yields a row
+            raise RuntimeError(f"source upsert returned no row for {item.url}")
+        ids_by_url[item.url] = source_id
+
+    if not ids_by_url:
+        return []
+    # populate_existing: refresh instances already in the identity map with the merged row.
+    rows = await session.scalars(
+        select(Source)
+        .where(Source.id.in_(list(ids_by_url.values())))
+        .execution_options(populate_existing=True)
+    )
+    by_id = {source.id: source for source in rows}
+    return [(item.n, by_id[ids_by_url[item.url]]) for item in items]
 
 
 async def _mark_running(db: Database, job_id: uuid.UUID) -> ResearchJobInput | None:
