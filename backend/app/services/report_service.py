@@ -46,5 +46,7 @@ async def get_report(session: AsyncSession, user: User, report_id: uuid.UUID) ->
         job_id=report.job_id,
         title=report.title,
         summary=report.summary,
+        inaccessible_sources=list(report.inaccessible_sources or []),
+        partial=report.partial,
         created_at=report.created_at,
     )

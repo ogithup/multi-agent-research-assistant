@@ -142,6 +142,8 @@ async def _store_result(db: Database, job_id: uuid.UUID, result: RunnerResult) -
             title=job.question[:200],
             markdown=result.markdown,
             summary=result.summary,
+            inaccessible_sources=list(result.inaccessible_sources),
+            partial=result.partial,
         )
         report.sources = [ReportSource(source=source, n=n) for n, source in linked]
         session.add(report)
