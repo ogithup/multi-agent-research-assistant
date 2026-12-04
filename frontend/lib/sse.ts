@@ -43,6 +43,29 @@ const KNOWN_EVENT_TYPES: ResearchEventType[] = [
   "cancelled",
 ];
 
+function getStorageKey(jobId: string): string {
+  return `sse_last_event_id:${jobId}`;
+}
+
+function readStoredLastEventId(jobId: string, explicit?: string | null): string | null {
+  if (explicit) return explicit;
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(getStorageKey(jobId));
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredLastEventId(jobId: string, id: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(getStorageKey(jobId), id);
+  } catch {
+    // Depolama erisimi kisitliysa sessizce gec
+  }
+}
+
 function getApiBaseUrl(): string {
   return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
 }
@@ -112,7 +135,9 @@ export function useResearchEvents(
 
   const [events, setEvents] = useState<ResearchStreamEvent[]>([]);
   const [lastEventId, setLastEventId] = useState<string | null>(initialLastEventId);
-  const [status, setStatus] = useState<UseResearchEventsResult["status"]>("idle");
+  const [rawStatus, setRawStatus] = useState<
+    "idle" | "connecting" | "open" | "reconnecting" | "closed" | "error"
+  >("idle");
   const [error, setError] = useState<string | null>(null);
 
   const lastEventIdRef = useRef<string | null>(initialLastEventId);
@@ -122,35 +147,44 @@ export function useResearchEvents(
 
   useEffect(() => {
     if (!jobId || !enabled) {
-      setStatus("idle");
       return;
     }
 
-    setEvents([]);
-    setError(null);
+    const startingId = readStoredLastEventId(jobId, initialLastEventId);
+    lastEventIdRef.current = startingId;
+
+    const recordEventId = (id: string) => {
+      lastEventIdRef.current = id;
+      setLastEventId(id);
+      writeStoredLastEventId(jobId, id);
+    };
 
     if (shouldUseMock(useMockStream)) {
-      setStatus("open");
       const mockList = buildMockEvents(jobId).filter((ev) => {
         if (!lastEventIdRef.current) return true;
         return Number(ev.id) > Number(lastEventIdRef.current);
       });
 
       const timers: ReturnType<typeof setTimeout>[] = [];
+      timers.push(
+        setTimeout(() => {
+          setLastEventId(startingId);
+          setEvents([]);
+          setError(null);
+          setRawStatus(mockList.length === 0 ? "closed" : "open");
+        }, 0)
+      );
+
       mockList.forEach((ev, index) => {
         const timer = setTimeout(() => {
           setEvents((prev) => [...prev, ev]);
-          setLastEventId(ev.id);
+          recordEventId(ev.id);
           if (ev.type === "completed" || ev.type === "failed" || ev.type === "cancelled") {
-            setStatus("closed");
+            setRawStatus("closed");
           }
         }, (index + 1) * 450);
         timers.push(timer);
       });
-
-      if (mockList.length === 0) {
-        setStatus("closed");
-      }
 
       return () => {
         timers.forEach((t) => clearTimeout(t));
@@ -164,7 +198,7 @@ export function useResearchEvents(
 
     const connect = () => {
       if (isClosedByCleanup) return;
-      setStatus(reconnectAttempts > 0 ? "reconnecting" : "connecting");
+      setRawStatus(reconnectAttempts > 0 ? "reconnecting" : "connecting");
 
       const baseUrl = getApiBaseUrl();
       const params = new URLSearchParams();
@@ -181,13 +215,13 @@ export function useResearchEvents(
         if (isClosedByCleanup) return;
         reconnectAttempts = 0;
         setError(null);
-        setStatus("open");
+        setRawStatus("open");
       };
 
       const handleNamedEvent = (eventType: ResearchEventType) => (rawEvent: MessageEvent) => {
         if (isClosedByCleanup) return;
         const id = rawEvent.lastEventId || String(Date.now());
-        setLastEventId(id);
+        recordEventId(id);
 
         let parsedPayload: Record<string, unknown> = {};
         try {
@@ -209,7 +243,7 @@ export function useResearchEvents(
         setEvents((prev) => [...prev, item]);
 
         if (eventType === "completed" || eventType === "failed" || eventType === "cancelled") {
-          setStatus("closed");
+          setRawStatus("closed");
           es.close();
         }
       };
@@ -221,7 +255,7 @@ export function useResearchEvents(
       es.onmessage = (rawEvent: MessageEvent) => {
         if (isClosedByCleanup) return;
         const id = rawEvent.lastEventId || String(Date.now());
-        setLastEventId(id);
+        recordEventId(id);
 
         let parsedPayload: Record<string, unknown> = {};
         let inferredType: ResearchEventType = "agent_started";
@@ -254,17 +288,23 @@ export function useResearchEvents(
         if (isClosedByCleanup) return;
         es.close();
         reconnectAttempts += 1;
-        setStatus("reconnecting");
+        setRawStatus("reconnecting");
         setError("SSE bağlantısı kesildi, yeniden bağlanılıyor...");
         const delayMs = Math.min(1000 * 2 ** Math.min(reconnectAttempts - 1, 4), 10000);
         reconnectTimer = setTimeout(connect, delayMs);
       };
     };
 
-    connect();
+    const initTimer = setTimeout(() => {
+      setLastEventId(startingId);
+      setEvents([]);
+      setError(null);
+      connect();
+    }, 0);
 
     return () => {
       isClosedByCleanup = true;
+      clearTimeout(initTimer);
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
       }
@@ -272,7 +312,11 @@ export function useResearchEvents(
         eventSource.close();
       }
     };
-  }, [jobId, enabled, useMockStream]);
+  }, [jobId, enabled, useMockStream, initialLastEventId]);
 
-  return { events, lastEventId, status, error };
+  const status = !jobId || !enabled ? "idle" : rawStatus;
+  const activeEvents = !jobId || !enabled ? [] : events;
+  const activeError = !jobId || !enabled ? null : error;
+
+  return { events: activeEvents, lastEventId, status, error: activeError };
 }

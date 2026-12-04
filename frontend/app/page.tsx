@@ -6,34 +6,39 @@ import { useMutation } from "@tanstack/react-query";
 import { apiClient, type CreateResearchBody } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 
-const DEPTH_OPTIONS: { value: NonNullable<CreateResearchBody["depth"]>; label: string }[] = [
-  { value: "fast", label: "Hızlı (Fast)" },
+type DepthValue = NonNullable<CreateResearchBody["depth"]>;
+
+const DEPTH_OPTIONS: { value: DepthValue; label: string }[] = [
+  { value: "quick", label: "Hızlı (Quick)" },
   { value: "standard", label: "Standart (Standard)" },
   { value: "deep", label: "Derin (Deep)" },
 ];
 
-const SAMPLE_QUESTIONS: { label: string; question: string; depth: NonNullable<CreateResearchBody["depth"]> }[] = [
+const SAMPLE_QUESTIONS: { label: string; question: string; depth: DepthValue }[] = [
   {
     label: "EdgeFace vs GhostFaceNet",
-    question: "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i doğruluk, boyut ve gecikme açısından karşılaştır.",
+    question:
+      "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i doğruluk, boyut ve gecikme açısından karşılaştır.",
     depth: "standard",
   },
   {
     label: "Çok Ajanlı Sistemler",
-    question: "Çok ajanlı yapay zeka sistemlerinde planlama ve kaynak doğrulama adımlarının avantaj ve risklerini analiz et.",
+    question:
+      "Çok ajanlı yapay zeka sistemlerinde planlama ve kaynak doğrulama adımlarının avantaj ve risklerini analiz et.",
     depth: "deep",
   },
   {
     label: "İstemci Önbellekleme",
-    question: "İstemci taraflı durum yönetiminde sunucu verisi önbellekleme yaklaşımlarının farklarını özetle.",
-    depth: "fast",
+    question:
+      "İstemci taraflı durum yönetiminde sunucu verisi önbellekleme yaklaşımlarının farklarını özetle.",
+    depth: "quick",
   },
 ];
 
 export default function HomePage() {
   const router = useRouter();
   const [question, setQuestion] = useState("");
-  const [depth, setDepth] = useState<NonNullable<CreateResearchBody["depth"]>>("standard");
+  const [depth, setDepth] = useState<DepthValue>("standard");
 
   const createMutation = useMutation({
     mutationFn: (body: CreateResearchBody) => apiClient.createResearch(body),

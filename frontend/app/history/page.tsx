@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 
@@ -53,10 +53,65 @@ const STATUS_LABELS: Record<HistoryItem["status"], string> = {
   cancelled: "İptal Edildi",
 };
 
+function normalizeDepth(val: unknown): HistoryItem["depth"] {
+  if (val === "fast" || val === "standard" || val === "deep") return val;
+  return "standard";
+}
+
+function normalizeStatus(val: unknown): HistoryItem["status"] {
+  if (val === "completed" || val === "running" || val === "failed" || val === "cancelled") {
+    return val;
+  }
+  return "completed";
+}
+
 export default function HistoryPage() {
   const [items, setItems] = useState<HistoryItem[]>(INITIAL_HISTORY);
   const [searchQuery, setSearchQuery] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const baseUrl = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
+    const params = new URLSearchParams({ page: "1" });
+    if (searchQuery.trim()) {
+      params.set("query", searchQuery.trim());
+    }
+
+    fetch(`${baseUrl}/api/v1/reports?${params.toString()}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: unknown) => {
+        if (!active || !data) return;
+        const rawList = Array.isArray(data)
+          ? data
+          : typeof data === "object" && "items" in data && Array.isArray((data as { items: unknown }).items)
+            ? (data as { items: unknown[] }).items
+            : null;
+
+        if (!rawList || rawList.length === 0) return;
+
+        const mapped: HistoryItem[] = rawList
+          .filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null)
+          .map((row, index) => ({
+            id: String(row.id ?? row.job_id ?? `job-${index + 1}`),
+            reportId: typeof row.report_id === "string" ? row.report_id : typeof row.id === "string" ? row.id : undefined,
+            question: String(row.question ?? row.title ?? "Araştırma kaydı"),
+            depth: normalizeDepth(row.depth),
+            status: normalizeStatus(row.status),
+            costUsd: typeof row.cost_usd === "number" ? row.cost_usd : 0,
+            createdAt: typeof row.created_at === "string" ? row.created_at : new Date().toISOString(),
+          }));
+
+        setItems(mapped);
+      })
+      .catch(() => {
+        // API erisilemezse mevcut/ornek liste korunur
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [searchQuery]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -77,7 +132,7 @@ export default function HistoryPage() {
         method: "DELETE",
       });
     } catch {
-      // Backend/MSW erişilemezse yerel listeden kaldırılır
+      // Backend/MSW erisilemezse yerel listeden kaldirilir
     } finally {
       setItems((prev) => prev.filter((item) => item.id !== id));
       setDeletingId(null);
