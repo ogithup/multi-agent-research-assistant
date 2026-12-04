@@ -1,8 +1,7 @@
 """Research job endpoints (FR-01, FR-03, FR-16).
 
-Create/get are implemented (S1-MU-3); S2-MU-1 dispatches jobs to the ARQ worker
-when ``app.state.arq_pool`` is configured (falling back to BackgroundTasks in
-unit tests without Redis); cancel ships in S2-MU-3 and plan approval in S3-MU-3.
+Create/get shipped in S1-MU-3, ARQ dispatch in S2-MU-1, cancel in S2-MU-3;
+plan approval ships in S3-MU-3.
 """
 
 from __future__ import annotations
@@ -103,5 +102,12 @@ async def approve_plan(id: uuid.UUID, body: PlanApproveRequest) -> ResearchJobRe
     summary="Cancel a running job — FR-16",
     responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
 )
-async def cancel_research(id: uuid.UUID) -> ResearchJobRead:
-    raise NotImplementedYetError("Ships in S2-MU-3")
+async def cancel_research(
+    id: uuid.UUID,
+    request: Request,
+    session: DbSession,
+    user: CurrentUser,
+) -> ResearchJobRead:
+    redis_client = getattr(request.app.state, "redis", None)
+    job = await research_service.cancel_job(session, user, id, redis_client=redis_client)
+    return research_service.to_read(job)
