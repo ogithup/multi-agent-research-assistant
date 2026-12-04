@@ -1,4 +1,4 @@
-"""ARQ job queueing and lifecycle state machine (S2-MU-1, NFR-04, NFR-06, FR-16).
+"""ARQ job queueing, lifecycle state machine and SSE event publishing (S2-MU-1, S2-MU-2).
 
 Transitions a research job through::
 
@@ -19,7 +19,6 @@ from decimal import Decimal
 from typing import Any, Protocol
 
 import structlog
-from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +33,7 @@ from app.orchestrator.graph import JobCancelledError
 from app.services.runner import ResearchJobInput, ResearchRunner, RunnerResult
 from app.telemetry import metrics
 from app.telemetry.context import bind_job
+from app.workers.publisher import EventPublisher, persist_and_publish_event
 
 logger = structlog.get_logger(__name__)
 
@@ -55,22 +55,19 @@ async def enqueue_research_job(queue: ArqQueue, job_id: uuid.UUID) -> Any:
     return await queue.enqueue_job(ARQ_JOB_NAME, str(job_id), _job_id=job_key)
 
 
-def make_event_sink(db: Database, job_id: uuid.UUID) -> EmitFn:
-    """``emit`` for AgentContext: persist pipeline events to ``job_events``.
-
-    ``job_events.id`` is the SSE ``Last-Event-ID``; S2-MU-2 adds Redis Pub/Sub on top.
-    """
+def make_event_sink(
+    db: Database,
+    job_id: uuid.UUID,
+    *,
+    publisher: EventPublisher | None = None,
+) -> EmitFn:
+    """``emit`` for AgentContext: persist to ``job_events`` and broadcast over Redis Pub/Sub."""
 
     async def emit(event: AgentEvent) -> None:
         if event.type in _TERMINAL_EVENTS:
             return
-        payload: dict[str, Any] = jsonable_encoder({**event.data, "ts": time.time()})
-        try:
-            async with db.session() as session:
-                session.add(JobEvent(job_id=job_id, type=event.type, payload=payload))
-        except Exception:
-            # Progress events are best effort; they must never fail the job.
-            logger.warning("job_event_write_failed", event_type=event.type, exc_info=True)
+        payload: dict[str, Any] = {**event.data, "ts": time.time()}
+        await persist_and_publish_event(db, job_id, event.type, payload, publisher=publisher)
 
     return emit
 
@@ -138,7 +135,17 @@ def _extract_partial_progress(
     return total_usd, plan_data
 
 
-async def store_result(db: Database, job_id: uuid.UUID, result: RunnerResult) -> uuid.UUID:
+async def store_result(
+    db: Database,
+    job_id: uuid.UUID,
+    result: RunnerResult,
+    *,
+    publisher: EventPublisher | None = None,
+) -> uuid.UUID:
+    completed_payload: dict[str, Any] = {
+        "total_cost_usd": result.cost_usd,
+        "ts": time.time(),
+    }
     async with db.session() as session:
         job = await session.get(ResearchJob, job_id, with_for_update=True)
         if job is None:
@@ -159,22 +166,38 @@ async def store_result(db: Database, job_id: uuid.UUID, result: RunnerResult) ->
         job.cost_usd = Decimal(str(round(result.cost_usd, 4)))
         if result.plan is not None:
             job.plan = result.plan
-        session.add(
-            JobEvent(
-                job_id=job.id,
-                type="completed",
-                payload={
-                    "report_id": str(report.id),
-                    "total_cost_usd": result.cost_usd,
-                    "ts": time.time(),
-                },
-            )
+        completed_payload["report_id"] = str(report.id)
+        event_row = JobEvent(
+            job_id=job.id,
+            type="completed",
+            payload=completed_payload,
         )
-        return report.id
+        session.add(event_row)
+        await session.flush()
+        event_id = int(event_row.id)
+        report_id = report.id
+
+    if publisher is not None:
+        await publisher.publish(
+            job_id, event_id=event_id, event_type="completed", payload=completed_payload
+        )
+    return report_id
 
 
-async def store_failure(db: Database, job_id: uuid.UUID, code: str, message: str) -> None:
+async def store_failure(
+    db: Database,
+    job_id: uuid.UUID,
+    code: str,
+    message: str,
+    *,
+    publisher: EventPublisher | None = None,
+) -> None:
     message = message[:ERROR_MESSAGE_MAX]
+    failed_payload: dict[str, Any] = {
+        "error_code": code,
+        "message": message,
+        "ts": time.time(),
+    }
     async with db.session() as session:
         job = await session.get(ResearchJob, job_id, with_for_update=True)
         if job is None or JobStatus(job.status).is_terminal:
@@ -182,12 +205,18 @@ async def store_failure(db: Database, job_id: uuid.UUID, code: str, message: str
         job.status = JobStatus.FAILED.value
         job.finished_at = utcnow()
         job.error = {"code": code, "message": message}
-        session.add(
-            JobEvent(
-                job_id=job.id,
-                type="failed",
-                payload={"error_code": code, "message": message, "ts": time.time()},
-            )
+        event_row = JobEvent(
+            job_id=job.id,
+            type="failed",
+            payload=failed_payload,
+        )
+        session.add(event_row)
+        await session.flush()
+        event_id = int(event_row.id)
+
+    if publisher is not None:
+        await publisher.publish(
+            job_id, event_id=event_id, event_type="failed", payload=failed_payload
         )
 
 
@@ -197,7 +226,9 @@ async def store_cancelled(
     *,
     cost_usd: float = 0.0,
     plan: dict[str, Any] | None = None,
+    publisher: EventPublisher | None = None,
 ) -> None:
+    cancelled_payload: dict[str, Any] = {"cost_usd": cost_usd, "ts": time.time()}
     async with db.session() as session:
         job = await session.get(ResearchJob, job_id, with_for_update=True)
         if job is None:
@@ -211,12 +242,18 @@ async def store_cancelled(
             job.cost_usd = Decimal(str(round(cost_usd, 4)))
         if plan is not None:
             job.plan = plan
-        session.add(
-            JobEvent(
-                job_id=job.id,
-                type="cancelled",
-                payload={"cost_usd": cost_usd, "ts": time.time()},
-            )
+        event_row = JobEvent(
+            job_id=job.id,
+            type="cancelled",
+            payload=cancelled_payload,
+        )
+        session.add(event_row)
+        await session.flush()
+        event_id = int(event_row.id)
+
+    if publisher is not None:
+        await publisher.publish(
+            job_id, event_id=event_id, event_type="cancelled", payload=cancelled_payload
         )
 
 
@@ -238,14 +275,15 @@ async def execute_research_job(
     timeout_s: float,
     cancel_signal: CancelSignal | None = None,
     allow_resume: bool = False,
+    publisher: EventPublisher | None = None,
 ) -> JobStatus | None:
     """Execute one research job end to end and persist its terminal state.
 
     Never raises: timeouts, cancellations, budget stops and runner errors are
-    recorded on ``research_jobs`` and emitted to ``job_events``.
+    recorded on ``research_jobs`` and emitted to ``job_events`` / Redis Pub/Sub.
     """
     if cancel_signal is not None and await cancel_signal.is_cancelled(str(job_id)):
-        await store_cancelled(db, job_id)
+        await store_cancelled(db, job_id, publisher=publisher)
         logger.info("job_cancelled_before_start", job_id=str(job_id))
         return JobStatus.CANCELLED
 
@@ -266,17 +304,22 @@ async def execute_research_job(
         try:
             try:
                 result = await asyncio.wait_for(
-                    runner(job_input, make_event_sink(db, job_id)), timeout=timeout_s
+                    runner(job_input, make_event_sink(db, job_id, publisher=publisher)),
+                    timeout=timeout_s,
                 )
             except JobCancelledError as exc:
                 partial_cost, partial_plan = _extract_partial_progress(exc.state)
-                await store_cancelled(db, job_id, cost_usd=partial_cost, plan=partial_plan)
+                await store_cancelled(
+                    db, job_id, cost_usd=partial_cost, plan=partial_plan, publisher=publisher
+                )
                 _record_metrics(JobStatus.CANCELLED, depth, started, partial_cost)
                 logger.info("job_cancelled", cost_usd=partial_cost)
                 return JobStatus.CANCELLED
             except TimeoutError:
                 logger.warning("job_failed", error_code="TIMEOUT")
-                await store_failure(db, job_id, "TIMEOUT", f"Job exceeded {timeout_s:g}s")
+                await store_failure(
+                    db, job_id, "TIMEOUT", f"Job exceeded {timeout_s:g}s", publisher=publisher
+                )
                 _record_metrics(JobStatus.FAILED, depth, started, 0.0)
                 return JobStatus.FAILED
             except Exception as exc:
@@ -286,15 +329,19 @@ async def execute_research_job(
                     else "RUNNER_ERROR"
                 )
                 logger.error("job_failed", error_code=code, exc_info=True)
-                await store_failure(db, job_id, code, f"{type(exc).__name__}: {exc}")
+                await store_failure(
+                    db, job_id, code, f"{type(exc).__name__}: {exc}", publisher=publisher
+                )
                 _record_metrics(JobStatus.FAILED, depth, started, 0.0)
                 return JobStatus.FAILED
 
             try:
-                report_id = await store_result(db, job_id, result)
+                report_id = await store_result(db, job_id, result, publisher=publisher)
             except Exception as exc:
                 logger.error("job_failed", error_code="PERSISTENCE_ERROR", exc_info=True)
-                await store_failure(db, job_id, "PERSISTENCE_ERROR", type(exc).__name__)
+                await store_failure(
+                    db, job_id, "PERSISTENCE_ERROR", type(exc).__name__, publisher=publisher
+                )
                 _record_metrics(JobStatus.FAILED, depth, started, 0.0)
                 return JobStatus.FAILED
 
