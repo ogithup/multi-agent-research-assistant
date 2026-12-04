@@ -9,10 +9,10 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import Field, field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
-Environment = Literal["dev", "test", "staging", "prod"]
+Environment = Literal["local", "dev", "test", "staging", "prod"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 
 
@@ -22,12 +22,14 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
+        populate_by_name=True,
     )
 
     # --- general ---------------------------------------------------------
     APP_NAME: str = "MARA API"
     APP_VERSION: str = "0.1.0"
-    ENV: Environment = "dev"
+    # Compose and .env.example set APP_ENV; ENV is kept as an alias.
+    ENV: Environment = Field(default="dev", validation_alias=AliasChoices("APP_ENV", "ENV"))
     DEBUG: bool = False
     API_V1_PREFIX: str = "/api/v1"
 
@@ -42,7 +44,8 @@ class Settings(BaseSettings):
     )
 
     # --- infrastructure ---------------------------------------------------
-    DATABASE_URL: str = "postgresql+asyncpg://mara:mara@localhost:5432/mara"
+    # 5433 = host port of the compose postgres (5432 clashes with a local Postgres).
+    DATABASE_URL: str = "postgresql+asyncpg://mara:mara@localhost:5433/mara"
     DATABASE_ECHO: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
 
