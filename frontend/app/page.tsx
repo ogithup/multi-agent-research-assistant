@@ -1,91 +1,58 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { apiClient, type CreateResearchBody } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 
-const SAMPLE_QUESTIONS: { label: string; question: string; depth: NonNullable<CreateResearchBody["depth"]> }[] = [
-  {
-    label: "EdgeFace vs GhostFaceNet",
-    question: "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i doğruluk, boyut ve gecikme açısından karşılaştır.",
-    depth: "standard",
-  },
-  {
-    label: "Çok Ajanlı Sistemler",
-    question: "Çok ajanlı yapay zeka sistemlerinde planlama ve kaynak doğrulama adımlarının avantaj ve risklerini analiz et.",
-    depth: "deep",
-  },
-  {
-    label: "İstemci Önbellekleme",
-    question: "İstemci taraflı durum yönetiminde sunucu verisi önbellekleme yaklaşımlarının farklarını özetle.",
-    depth: "quick",
-  },
-];
+type DepthValue = NonNullable<CreateResearchBody["depth"]>;
 
-const DEPTH_OPTIONS: { value: NonNullable<CreateResearchBody["depth"]>; label: string }[] = [
+const DEPTH_OPTIONS: { value: DepthValue; label: string }[] = [
   { value: "quick", label: "Hızlı (Quick)" },
   { value: "standard", label: "Standart (Standard)" },
   { value: "deep", label: "Derin (Deep)" },
 ];
 
+const SAMPLE_QUESTIONS: { label: string; question: string; depth: DepthValue }[] = [
+  {
+    label: "EdgeFace vs GhostFaceNet",
+    question:
+      "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i doğruluk, boyut ve gecikme açısından karşılaştır.",
+    depth: "standard",
+  },
+  {
+    label: "Çok Ajanlı Sistemler",
+    question:
+      "Çok ajanlı yapay zeka sistemlerinde planlama ve kaynak doğrulama adımlarının avantaj ve risklerini analiz et.",
+    depth: "deep",
+  },
+  {
+    label: "İstemci Önbellekleme",
+    question:
+      "İstemci taraflı durum yönetiminde sunucu verisi önbellekleme yaklaşımlarının farklarını özetle.",
+    depth: "quick",
+  },
+];
+
 export default function HomePage() {
   const router = useRouter();
   const [question, setQuestion] = useState("");
-  const [depth, setDepth] = useState<NonNullable<CreateResearchBody["depth"]>>("standard");
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [depth, setDepth] = useState<DepthValue>("standard");
 
   const createMutation = useMutation({
     mutationFn: (body: CreateResearchBody) => apiClient.createResearch(body),
     onSuccess: (data) => {
-      setJobId(data.job_id);
+      router.push(`/research/${encodeURIComponent(data.job_id)}`);
     },
   });
-
-  const statusQuery = useQuery({
-    queryKey: ["research-job", jobId],
-    queryFn: () => apiClient.getResearch(jobId!),
-    enabled: Boolean(jobId),
-    refetchInterval: (query) => {
-      if (query.state.status === "error") {
-        return false;
-      }
-      const status = query.state.data?.status;
-      if (status === "completed" || status === "failed" || status === "cancelled") {
-        return false;
-      }
-      return 1500;
-    },
-  });
-
-  // The router keeps this page mounted but hidden, and effects run again when it is shown.
-  // Remember the redirect so that coming back does not jump to the old report.
-  const openedReport = useRef<string | null>(null);
-
-  useEffect(() => {
-    const data = statusQuery.data;
-    if (data?.status === "completed" && data.report_id && openedReport.current !== data.report_id) {
-      openedReport.current = data.report_id;
-      router.push(`/reports/${encodeURIComponent(data.report_id)}`);
-    }
-  }, [statusQuery.data, router]);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = question.trim();
     if (!trimmed) return;
-    setJobId(null);
     createMutation.mutate({ question: trimmed, depth });
   }
-
-  const currentStatus = statusQuery.data?.status;
-  const isPolling =
-    Boolean(jobId) &&
-    !statusQuery.isError &&
-    currentStatus !== "completed" &&
-    currentStatus !== "failed" &&
-    currentStatus !== "cancelled";
 
   return (
     <div className="space-y-6">
@@ -152,40 +119,14 @@ export default function HomePage() {
           </div>
         </div>
 
-        <Button type="submit" disabled={createMutation.isPending || isPolling || !question.trim()}>
-          {createMutation.isPending || isPolling ? "Araştırma Çalışıyor..." : "Araştırmayı Başlat"}
+        <Button type="submit" disabled={createMutation.isPending || !question.trim()}>
+          {createMutation.isPending ? "Başlatılıyor..." : "Araştırmayı Başlat"}
         </Button>
       </form>
 
       {createMutation.isError && (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
           Hata: {createMutation.error.message}
-        </div>
-      )}
-
-      {statusQuery.isError && (
-        <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
-          Araştırma durumu alınamadı: {statusQuery.error.message}
-        </div>
-      )}
-
-      {(currentStatus === "failed" || currentStatus === "cancelled") && (
-        <div role="alert" className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
-          {currentStatus === "failed" ? "Araştırma başarısız oldu." : "Araştırma iptal edildi."}
-        </div>
-      )}
-
-      {jobId && (
-        <div className="rounded-lg border p-4 text-sm space-y-1">
-          <div className="font-medium">İş Kimliği: {jobId}</div>
-          <div className="text-muted-foreground">
-            Durum: <span className="font-semibold text-foreground">{currentStatus ?? "queued"}</span>
-          </div>
-          {statusQuery.data?.cost_usd !== undefined && (
-            <div className="text-muted-foreground">
-              Tahmini Maliyet: ${statusQuery.data.cost_usd.toFixed(2)}
-            </div>
-          )}
         </div>
       )}
     </div>
