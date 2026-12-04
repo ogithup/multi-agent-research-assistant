@@ -1,0 +1,244 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+export type ResearchEventType =
+  | "agent_started"
+  | "source_found"
+  | "agent_finished"
+  | "critique"
+  | "report_delta"
+  | "completed"
+  | "failed"
+  | "cancelled";
+
+export interface ResearchStreamEvent {
+  id: string;
+  type: ResearchEventType;
+  payload: Record<string, unknown>;
+  ts: string;
+}
+
+export interface UseResearchEventsOptions {
+  enabled?: boolean;
+  lastEventId?: string | null;
+  useMockStream?: boolean;
+}
+
+export interface UseResearchEventsResult {
+  events: ResearchStreamEvent[];
+  lastEventId: string | null;
+  status: "idle" | "connecting" | "open" | "reconnecting" | "closed" | "error";
+  error: string | null;
+}
+
+const KNOWN_EVENT_TYPES: ResearchEventType[] = [
+  "agent_started",
+  "source_found",
+  "agent_finished",
+  "critique",
+  "report_delta",
+  "completed",
+  "failed",
+  "cancelled",
+];
+
+function getApiBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/$/, "");
+}
+
+function shouldUseMock(explicit?: boolean): boolean {
+  if (typeof explicit === "boolean") return explicit;
+  return process.env.NEXT_PUBLIC_ENABLE_MSW === "true";
+}
+
+function buildMockEvents(jobId: string): ResearchStreamEvent[] {
+  const now = () => new Date().toISOString();
+  return [
+    {
+      id: "1",
+      type: "agent_started",
+      payload: { agent: "planner", sub_question_id: "q1", job_id: jobId },
+      ts: now(),
+    },
+    {
+      id: "2",
+      type: "agent_finished",
+      payload: { agent: "planner", duration_ms: 1200, tokens: 840, cost_usd: 0.01 },
+      ts: now(),
+    },
+    {
+      id: "3",
+      type: "agent_started",
+      payload: { agent: "searcher", sub_question_id: "q1", job_id: jobId },
+      ts: now(),
+    },
+    {
+      id: "4",
+      type: "source_found",
+      payload: {
+        source_id: "s1",
+        title: "EdgeFace: Achieving Fast and Accurate Mobile Face Recognition",
+        url: "https://arxiv.org/abs/2307.01916",
+      },
+      ts: now(),
+    },
+    {
+      id: "5",
+      type: "agent_finished",
+      payload: { agent: "searcher", duration_ms: 2100, tokens: 1450, cost_usd: 0.02 },
+      ts: now(),
+    },
+    {
+      id: "6",
+      type: "report_delta",
+      payload: { markdown: "## Bulgular\nEdgeFace hafif parametre yapısıyla düşük gecikme sunar [1]." },
+      ts: now(),
+    },
+    {
+      id: "7",
+      type: "completed",
+      payload: { job_id: jobId, total_cost_usd: 0.03 },
+      ts: now(),
+    },
+  ];
+}
+
+export function useResearchEvents(
+  jobId: string | null | undefined,
+  options: UseResearchEventsOptions = {}
+): UseResearchEventsResult {
+  const { enabled = true, lastEventId: initialLastEventId = null, useMockStream } = options;
+
+  const [events, setEvents] = useState<ResearchStreamEvent[]>([]);
+  const [lastEventId, setLastEventId] = useState<string | null>(initialLastEventId);
+  const [status, setStatus] = useState<UseResearchEventsResult["status"]>("idle");
+  const [error, setError] = useState<string | null>(null);
+
+  const lastEventIdRef = useRef<string | null>(initialLastEventId);
+  useEffect(() => {
+    lastEventIdRef.current = lastEventId;
+  }, [lastEventId]);
+
+  useEffect(() => {
+    if (!jobId || !enabled) {
+      setStatus("idle");
+      return;
+    }
+
+    setEvents([]);
+    setError(null);
+
+    if (shouldUseMock(useMockStream)) {
+      setStatus("open");
+      const mockList = buildMockEvents(jobId).filter((ev) => {
+        if (!lastEventIdRef.current) return true;
+        return Number(ev.id) > Number(lastEventIdRef.current);
+      });
+
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      mockList.forEach((ev, index) => {
+        const timer = setTimeout(() => {
+          setEvents((prev) => [...prev, ev]);
+          setLastEventId(ev.id);
+          if (ev.type === "completed" || ev.type === "failed" || ev.type === "cancelled") {
+            setStatus("closed");
+          }
+        }, (index + 1) * 450);
+        timers.push(timer);
+      });
+
+      if (mockList.length === 0) {
+        setStatus("closed");
+      }
+
+      return () => {
+        timers.forEach((t) => clearTimeout(t));
+      };
+    }
+
+    let isClosedByCleanup = false;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let reconnectAttempts = 0;
+    let eventSource: EventSource | null = null;
+
+    const connect = () => {
+      if (isClosedByCleanup) return;
+      setStatus(reconnectAttempts > 0 ? "reconnecting" : "connecting");
+
+      const baseUrl = getApiBaseUrl();
+      const params = new URLSearchParams();
+      if (lastEventIdRef.current) {
+        params.set("last_event_id", lastEventIdRef.current);
+      }
+      const queryStr = params.toString() ? `?${params.toString()}` : "";
+      const url = `${baseUrl}/api/v1/research/${encodeURIComponent(jobId)}/events${queryStr}`;
+
+      const es = new EventSource(url);
+      eventSource = es;
+
+      es.onopen = () => {
+        if (isClosedByCleanup) return;
+        reconnectAttempts = 0;
+        setError(null);
+        setStatus("open");
+      };
+
+      const handleNamedEvent = (eventType: ResearchEventType) => (rawEvent: MessageEvent) => {
+        if (isClosedByCleanup) return;
+        const id = rawEvent.lastEventId || String(Date.now());
+cd ~/Desktop/multi-agent-research-assistant/frontend && pnpm exec tsc --noEmit && pnpm run lint
+cd ~/Desktop/multi-agent-research-assistant && git add frontend/lib/sse.ts && git commit -m "feat(frontend): add useResearchEvents SSE hook with reconnection and mock stream" && git push -u origin feat/ezgi/S2-EZ-1-sse-hook
+cd ~/Desktop/multi-agent-research-assistant && git checkout -b feat/ezgi/S2-EZ-2-live-research-page
+cd ~/Desktop/multi-agent-research-assistant/frontend && mkdir -p components/research && cat << 'EOF' > components/research/PlanCard.tsx
+"use client";
+
+export interface PlanSubQuestion {
+  id: string;
+  question: string;
+  queries?: string[];
+  source_types?: string[];
+}
+
+export interface PlanCardProps {
+  subQuestions: PlanSubQuestion[];
+}
+
+export function PlanCard({ subQuestions }: PlanCardProps) {
+  return (
+    <section className="space-y-3 rounded-lg border p-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Araştırma Planı (Salt Okunur)</h2>
+        <span className="text-xs text-muted-foreground">{subQuestions.length} alt soru</span>
+      </div>
+
+      {subQuestions.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          Planner ajanı alt soruları oluşturuyor...
+        </p>
+      ) : (
+        <ol className="space-y-2 text-sm">
+          {subQuestions.map((item, idx) => (
+            <li key={item.id || idx} className="rounded-md border bg-muted/30 p-3">
+              <div className="font-medium">
+                {idx + 1}. {item.question}
+              </div>
+              {item.queries && item.queries.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {item.queries.map((q) => (
+                    <span
+                      key={q}
+                      className="rounded bg-background px-2 py-0.5 font-mono text-xs text-muted-foreground border"
+                    >
+                      {q}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
