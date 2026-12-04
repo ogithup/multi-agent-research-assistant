@@ -22,7 +22,7 @@ def test_app_env_is_read_from_environment(monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.mark.parametrize("value", ["dev", "test", "staging", "prod"])
 def test_app_env_accepts_every_environment(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
     monkeypatch.setenv("APP_ENV", value)
-    assert Settings(_env_file=None).ENV == value
+    assert value == Settings(_env_file=None).ENV
 
 
 def test_prod_is_production(monkeypatch: pytest.MonkeyPatch) -> None:
