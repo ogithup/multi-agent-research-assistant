@@ -27,7 +27,7 @@ jobs:
       has_backend: ${{ steps.exists.outputs.has_backend }}
       has_frontend: ${{ steps.exists.outputs.has_frontend }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Henüz kodu olmayan katmanın işi atlanır (Sprint 1 başında ci.yml değişince boşuna kırılmasın).
       - id: exists
         run: |
@@ -52,7 +52,7 @@ jobs:
     name: pre-commit (format, secrets, yaml)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: actions/setup-python@v7
@@ -80,7 +80,7 @@ jobs:
       # Kapsam eşiği (NFR-15 hedefi %70). Sprint 1'de 0, Sprint 3'te 70'e çekilecek.
       COVERAGE_MIN: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           version: "0.5.x"
@@ -130,7 +130,7 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
         with:
           package_json_file: frontend/package.json
