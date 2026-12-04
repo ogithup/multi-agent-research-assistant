@@ -11,7 +11,8 @@ export type ResearchStatusResponse =
 export type ReportResponse =
   paths["/api/v1/reports/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
+// compose and .env.example call it NEXT_PUBLIC_API_BASE_URL; accept both names.
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const USE_MOCKS =
   process.env.NEXT_PUBLIC_ENABLE_MSW !== "false" && process.env.NODE_ENV === "development";
 

@@ -148,7 +148,7 @@ export default function HistoryPage() {
             Önceki araştırmalarını görüntüle, sorularda ara veya kayıtları sil.
           </p>
         </div>
-        <Button render={<Link href="/" />} size="sm">
+        <Button nativeButton={false} render={<Link href="/" />} size="sm">
           Yeni Araştırma
         </Button>
       </div>
@@ -204,6 +204,7 @@ export default function HistoryPage() {
               <div className="flex items-center gap-2">
                 {item.status === "completed" && item.reportId ? (
                   <Button
+                    nativeButton={false}
                     render={<Link href={`/reports/${encodeURIComponent(item.reportId)}`} />}
                     variant="outline"
                     size="sm"
@@ -212,6 +213,7 @@ export default function HistoryPage() {
                   </Button>
                 ) : (
                   <Button
+                    nativeButton={false}
                     render={<Link href={`/research/${encodeURIComponent(item.id)}`} />}
                     variant="outline"
                     size="sm"

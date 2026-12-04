@@ -42,6 +42,15 @@ function extractSources(events: ResearchStreamEvent[]): LiveSourceItem[] {
   return list;
 }
 
+function extractReportId(events: ResearchStreamEvent[]): string | null {
+  for (const ev of events) {
+    if (ev.type === "completed" && typeof ev.payload.report_id === "string") {
+      return ev.payload.report_id;
+    }
+  }
+  return null;
+}
+
 function extractSubQuestions(events: ResearchStreamEvent[]): PlanSubQuestion[] {
   for (const ev of events) {
     if (Array.isArray(ev.payload.sub_questions)) {
@@ -101,6 +110,7 @@ export function LiveResearchClient({ jobId }: LiveResearchClientProps) {
     }
   }
 
+  const reportId = useMemo(() => extractReportId(events), [events]);
   const effectiveStatus = cancelled ? "cancelled" : status;
 
   return (
@@ -119,9 +129,10 @@ export function LiveResearchClient({ jobId }: LiveResearchClientProps) {
         </div>
 
         <div className="flex items-center gap-2">
-          {isCompleted && (
+          {isCompleted && reportId && (
             <Button
-              render={<Link href={`/reports/${encodeURIComponent(jobId)}`} />}
+              nativeButton={false}
+              render={<Link href={`/reports/${encodeURIComponent(reportId)}`} />}
               size="sm"
             >
               Raporu Görüntüle
