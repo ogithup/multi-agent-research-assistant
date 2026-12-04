@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense } from "react";
+import React, { Suspense } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
@@ -8,6 +8,34 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { apiClient } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
+
+function linkifyCitations(children: React.ReactNode): React.ReactNode {
+  return React.Children.map(children, (child) => {
+    if (typeof child === "string") {
+      const parts = child.split(/(\[\d+\])/g);
+      return parts.map((part, idx) => {
+        const match = /^\[(\d+)\]$/.exec(part);
+        if (!match) return part;
+        const num = match[1];
+        return (
+          <a
+            key={`${num}-${idx}`}
+            href={`#source-${num}`}
+            className="mx-0.5 font-mono text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
+          >
+            [{num}]
+          </a>
+        );
+      });
+    }
+    if (React.isValidElement<{ children?: React.ReactNode }>(child) && child.props.children) {
+      return React.cloneElement(child, {
+        children: linkifyCitations(child.props.children),
+      });
+    }
+    return child;
+  });
+}
 
 function ReportDetail() {
   const params = useParams<{ id: string }>();
@@ -62,7 +90,8 @@ function ReportDetail() {
             h2: ({ children }) => (
               <h2 className="mt-6 first:mt-0 text-xl font-semibold tracking-tight">{children}</h2>
             ),
-            p: ({ children }) => <p className="my-3 text-sm leading-7">{children}</p>,
+            p: ({ children }) => <p className="my-3 text-sm leading-7">{linkifyCitations(children)}</p>,
+            li: ({ children }) => <li>{linkifyCitations(children)}</li>,
             ul: ({ children }) => <ul className="my-3 list-disc space-y-1 pl-6 text-sm">{children}</ul>,
             table: ({ children }) => (
               <div className="my-4 overflow-x-auto">
@@ -72,7 +101,7 @@ function ReportDetail() {
             th: ({ children }) => (
               <th className="border bg-muted/50 px-3 py-2 font-semibold">{children}</th>
             ),
-            td: ({ children }) => <td className="border px-3 py-2">{children}</td>,
+            td: ({ children }) => <td className="border px-3 py-2">{linkifyCitations(children)}</td>,
           }}
         >
           {report.markdown}
@@ -83,7 +112,7 @@ function ReportDetail() {
         <h2 className="text-base font-semibold">Kaynaklar</h2>
         <ul className="space-y-2 text-sm">
           {report.sources.map((src) => (
-            <li key={src.n} className="flex flex-wrap items-baseline gap-2">
+            <li key={src.n} id={`source-${src.n}`} className="flex scroll-mt-20 flex-wrap items-baseline gap-2">
               <span className="font-mono text-xs font-semibold">[{src.n}]</span>
               <a
                 href={src.url}
