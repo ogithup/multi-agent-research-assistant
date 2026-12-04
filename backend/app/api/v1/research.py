@@ -1,8 +1,8 @@
 """Research job endpoints (FR-01, FR-03, FR-16).
 
-Create/get are implemented (S1-MU-3); cancel ships in S2-MU-3 and plan approval
-in S3-MU-3. In Sprint 1 the job runs in-process via BackgroundTasks; S2-MU-1
-moves it to the ARQ worker without changing this contract.
+Create/get are implemented (S1-MU-3); S2-MU-1 dispatches jobs to the ARQ worker
+when ``app.state.arq_pool`` is configured (falling back to BackgroundTasks in
+unit tests without Redis); cancel ships in S2-MU-3 and plan approval in S3-MU-3.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from app.schemas.research import (
     ResearchCreated,
     ResearchJobRead,
 )
-from app.services import research_service
+from app.services import job_service, research_service
 from app.services.runner import ResearchRunner
 
 router = APIRouter(prefix="/research", tags=["research"])
@@ -50,13 +50,17 @@ async def create_research(
 ) -> ResearchCreated:
     job = await research_service.create_job(session, user, body)
     settings = request.app.state.settings
-    background_tasks.add_task(
-        research_service.run_job,
-        request.app.state.db,
-        job.id,
-        runner,
-        timeout_s=settings.JOB_TIMEOUT_SECONDS,
-    )
+    arq_pool: job_service.ArqQueue | None = getattr(request.app.state, "arq_pool", None)
+    if arq_pool is not None:
+        await job_service.enqueue_research_job(arq_pool, job.id)
+    else:
+        background_tasks.add_task(
+            job_service.execute_research_job,
+            request.app.state.db,
+            job.id,
+            runner,
+            timeout_s=settings.JOB_TIMEOUT_SECONDS,
+        )
     base = f"{settings.API_V1_PREFIX}/research/{job.id}"
     return ResearchCreated(
         job_id=job.id,

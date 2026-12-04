@@ -1,19 +1,17 @@
-"""Bridge between the API and the orchestrator (S1-OG-3).
+"""Bridge between the API/worker and the orchestrator (S1-OG-3, S2-MU-1).
 
 A *runner* is ``async (job, emit) -> RunnerResult``:
 
-* ``graph_runner()`` builds an ``AgentContext`` (LLM gateway with the job's budget,
+- ``graph_runner()`` builds an ``AgentContext`` (LLM gateway with the job's budget,
   tool registry, ``emit``) and calls ``app.orchestrator.graph.run_research``.
-* ``app.services.fake_runner.run_research`` is a deterministic stand-in used when
+- ``app.services.fake_runner.run_research`` is a deterministic stand-in used when
   ``USE_FAKE_RUNNER=true`` (no API keys needed).
-
-In Sprint 2 the ARQ worker (S2-MU-1) calls the same runner instead of BackgroundTasks.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
 
@@ -21,6 +19,11 @@ from app.agents.base import AgentContext, EmitFn, LLMClient, ToolRegistryLike
 from app.core.config import Settings
 from app.orchestrator.contracts import ResearchParams, SourceType
 from app.orchestrator.state import ResearchState
+
+if TYPE_CHECKING:
+    from langgraph.checkpoint.base import BaseCheckpointSaver
+
+    from app.orchestrator.events import CancelSignal
 
 
 class ResearchJobInput(BaseModel):
@@ -106,6 +109,8 @@ def graph_runner(
     *,
     llm_factory: LLMFactory | None = None,
     tools: ToolRegistryLike | None = None,
+    cancel: CancelSignal | None = None,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
 ) -> ResearchRunner:
     """Runner backed by the real LangGraph pipeline. Tests inject FakeLLM / fake tools."""
 
@@ -122,15 +127,22 @@ def graph_runner(
                 job_id=job.job_id, user_id=job.user_id, question=job.question, params=job.params
             ),
             ctx,
+            cancel=cancel,
+            checkpointer=checkpointer,
         )
         return result_from_state(final)
 
     return run
 
 
-def load_runner(settings: Settings) -> ResearchRunner:
+def load_runner(
+    settings: Settings,
+    *,
+    cancel: CancelSignal | None = None,
+    checkpointer: BaseCheckpointSaver[Any] | None = None,
+) -> ResearchRunner:
     if settings.USE_FAKE_RUNNER:
         from app.services.fake_runner import run_research as fake_run_research
 
         return fake_run_research
-    return graph_runner()
+    return graph_runner(cancel=cancel, checkpointer=checkpointer)
