@@ -58,7 +58,8 @@ _PLAN = {
 }
 
 _EVIDENCE = re.compile(
-    r'<evidence id="(?P<id>[^"]*)"[^>]*>\n(?P<quote>.*?)\n</evidence>', re.DOTALL
+    r'<evidence id="(?P<id>[^"]*)" source="(?P<source>[^"]*)"[^>]*>\n(?P<quote>.*?)\n</evidence>',
+    re.DOTALL,
 )
 
 _DOCUMENT = re.compile(
@@ -99,14 +100,36 @@ def _writer(prompt: str) -> str:
     )
 
 
+def _writer_summary(prompt: str) -> str:
+    return (
+        "Kaynaklar EdgeFace ve GhostFaceNets için LFW ve IJB-C sonuçlarını, parametre ve "
+        "FLOPs değerlerini raporluyor; aynı cihazda gecikme karşılaştırması kaynaklarda yok."
+    )
+
+
+def _writer_limitations(prompt: str) -> str:
+    return (
+        "- Bazı metrikler yalnızca tek bir kaynakta geçiyor.\n"
+        "- İki modeli aynı cihazda ölçen bir gecikme kaydı bulunamadı.\n"
+        "- Sonuçlar farklı veri seti protokollerine dayanıyor olabilir."
+    )
+
+
 def _analyst(prompt: str) -> dict[str, Any]:
     """Kanıt id'leri prompt'tan alınır; Analyst'in doğrulaması geçerli id'leri korur."""
-    items = [(m["id"], m["quote"]) for m in _EVIDENCE.finditer(prompt)]
+    items = [(m["id"], m["quote"], m["source"]) for m in _EVIDENCE.finditer(prompt)]
+    # One finding per distinct source (up to 4), so the report cites several sources.
+    seen: set[str] = set()
+    picked: list[tuple[str, str]] = []
+    for eid, quote, source in items:
+        if source not in seen and len(picked) < 4:
+            seen.add(source)
+            picked.append((eid, quote))
     findings = [
         {"statement": _clip(quote, 160), "evidence_ids": [eid], "confidence": "medium"}
-        for eid, quote in items[:4]
+        for eid, quote in picked
     ]
-    lfw = [(eid, q) for eid, q in items if "LFW" in q][:2]
+    lfw = [(eid, q) for eid, q, _ in items if "LFW" in q][:2]
     rows = (
         [
             {
@@ -158,6 +181,10 @@ class SeedProvider:
             text = json.dumps(
                 {"terms": ["EdgeFace", "GhostFaceNets", "LFW", "IJB-C", "FLOPs", "parameters"]}
             )
+        elif json_schema is None and "<findings>" in prompt:
+            text = _writer_summary(prompt)
+        elif json_schema is None and "<facts>" in prompt:
+            text = _writer_limitations(prompt)
         elif json_schema is None and "<document" in prompt:
             text = _writer(prompt)
         else:
