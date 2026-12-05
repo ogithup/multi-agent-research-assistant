@@ -88,4 +88,20 @@ async def test_fake_runner_is_deterministic_and_emits_events() -> None:
     assert isinstance(first, RunnerResult)
     assert first == second
     assert len(first.sources) >= 5
-    assert {e.type for e in events} == {"agent_started", "source_found", "agent_finished"}
+    assert {e.type for e in events} == {
+        "agent_started",
+        "source_found",
+        "agent_finished",
+        "report_delta",
+    }
+    planner = next(
+        e for e in events if e.data.get("agent") == "planner" and "sub_questions" in e.data
+    )
+    assert [q["id"] for q in planner.data["sub_questions"]] == ["q1", "q2", "q3"]
+    finished = [e.data for e in events[: len(events) // 2] if e.type == "agent_finished"]
+    assert all(d["tokens"] > 0 and d["cost_usd"] > 0 for d in finished)
+    assert (
+        "".join(e.data["markdown"] for e in events[: len(events) // 2] if e.type == "report_delta")
+        == first.markdown
+    )
+    assert first.cost_usd == pytest.approx(sum(d["cost_usd"] for d in finished))
