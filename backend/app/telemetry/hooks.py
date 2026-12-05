@@ -33,11 +33,15 @@ def job_trace(
     question: str,
     depth: str = "standard",
     metadata: dict[str, Any] | None = None,
+    record_metrics: bool = True,
 ) -> Iterator[SpanHandle]:
     """Bir job'un tamamı. Çıkışta job metriklerini yazar ve trace'i flush eder.
-    Durum/maliyet için: `handle.update(output=..., metadata={"status":..., "cost_usd":...})`."""
+    Durum/maliyet için: `handle.update(output=..., metadata={"status":..., "cost_usd":...})`.
+
+    `record_metrics=False`: job metriklerini (çalışan/biten job, süre, maliyet) çağıran
+    zaten kendisi yazıyorsa (job_service) çift sayımı önler; trace yine açılır."""
     tracer = get_tracer()
-    m = _metrics()
+    m = _metrics() if record_metrics else None
     start = time.monotonic()
     result: dict[str, Any] = {"status": "completed", "cost_usd": 0.0, "critic_rounds": None}
     with context.bind_job(job_id, user_id) as trace_id:
