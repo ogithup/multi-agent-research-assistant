@@ -951,15 +951,6 @@ export interface operations {
                     "text/plain": unknown;
                 };
             };
-            /** @description Planned for a later sprint */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     list_reports_api_v1_reports_get: {
