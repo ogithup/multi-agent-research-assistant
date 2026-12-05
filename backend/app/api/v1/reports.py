@@ -1,6 +1,7 @@
 """Report endpoints (FR-12..14, FR-17, FR-20).
 
-GET /reports/{id} is implemented (S1-MU-3); the rest are contract stubs.
+GET /reports, GET /reports/{id} and DELETE /reports/{id} are implemented
+(S1-MU-3, S2-MU-3); the rest are contract stubs.
 """
 
 from __future__ import annotations
@@ -33,11 +34,15 @@ router = APIRouter(prefix="/reports", tags=["reports"])
     responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
 )
 async def list_reports(
+    session: DbSession,
+    user: CurrentUser,
     query: Annotated[str | None, Query(max_length=200)] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> Page[ReportListItem]:
-    raise NotImplementedYetError("Ships in S2-MU-3")
+    return await report_service.list_reports(
+        session, user, query=query, page=page, page_size=page_size
+    )
 
 
 @router.get(
@@ -56,8 +61,8 @@ async def get_report(id: uuid.UUID, session: DbSession, user: CurrentUser) -> Re
     summary="Soft-delete a report from history — FR-17",
     responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
 )
-async def delete_report(id: uuid.UUID) -> None:
-    raise NotImplementedYetError("Ships in S2-MU-3")
+async def delete_report(id: uuid.UUID, session: DbSession, user: CurrentUser) -> None:
+    await report_service.delete_report(session, user, id)
 
 
 @router.post(

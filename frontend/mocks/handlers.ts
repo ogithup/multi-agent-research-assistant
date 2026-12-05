@@ -2,6 +2,7 @@ import { http, HttpResponse } from "msw";
 import type {
   CreateResearchBody,
   CreateResearchResponse,
+  ReportListResponse,
   ReportResponse,
   ResearchStatusResponse,
 } from "../lib/api/client";
@@ -11,7 +12,34 @@ const jobs = new Map<
   { question: string; status: ResearchStatusResponse["status"]; reportId: string }
 >();
 
+const mockReports: ReportListResponse["items"] = [
+  {
+    id: "rep_demo_1",
+    job_id: "job_demo_1",
+    title: "EdgeFace ve GhostFaceNet karşılaştırması",
+    question: "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i karşılaştır",
+    summary: "Örnek özet (MSW verisi).",
+    created_at: "2026-12-03T18:20:00Z",
+  },
+];
+
 export const handlers = [
+  http.get("/api/v1/reports", ({ request }) => {
+    const query = new URL(request.url).searchParams.get("query")?.toLowerCase() ?? "";
+    const items = mockReports.filter((r) => r.question.toLowerCase().includes(query));
+    const response: ReportListResponse = { items, total: items.length, page: 1, page_size: 50 };
+    return HttpResponse.json(response);
+  }),
+
+  http.delete("/api/v1/reports/:id", ({ params }) => {
+    const index = mockReports.findIndex((r) => r.id === String(params.id));
+    if (index === -1) {
+      return HttpResponse.json({ detail: "Report not found" }, { status: 404 });
+    }
+    mockReports.splice(index, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
   http.post("/api/v1/research", async ({ request }) => {
     const body = (await request.json()) as CreateResearchBody;
     const jobId = `job_${Date.now()}`;

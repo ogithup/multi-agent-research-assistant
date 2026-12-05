@@ -1,11 +1,10 @@
-"""Prometheus metrics (NFR-14). Implemented in S2-MU-4."""
+"""Prometheus metrics (NFR-14), S2-MU-4."""
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
-from app.api.deps import NOT_IMPLEMENTED_RESPONSE
-from app.core.errors import NotImplementedYetError
+from app.telemetry.metrics import render
 
 router = APIRouter(tags=["system"])
 
@@ -13,10 +12,8 @@ router = APIRouter(tags=["system"])
 @router.get(
     "/metrics",
     summary="Prometheus metrics",
-    responses={
-        200: {"description": "Prometheus text format", "content": {"text/plain": {}}},
-        **NOT_IMPLEMENTED_RESPONSE,
-    },
+    responses={200: {"description": "Prometheus text format", "content": {"text/plain": {}}}},
 )
-async def metrics() -> None:
-    raise NotImplementedYetError("Ships in S2-MU-4")
+async def metrics() -> Response:
+    body, content_type = render()
+    return Response(content=body, media_type=content_type)

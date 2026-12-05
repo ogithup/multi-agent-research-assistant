@@ -1496,16 +1496,6 @@
               "text/plain": {}
             },
             "description": "Prometheus text format"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Planned for a later sprint"
           }
         },
         "summary": "Prometheus metrics",

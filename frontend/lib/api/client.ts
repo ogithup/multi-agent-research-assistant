@@ -10,6 +10,9 @@ export type ResearchStatusResponse =
   paths["/api/v1/research/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ReportResponse =
   paths["/api/v1/reports/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
+export type ReportListResponse =
+  paths["/api/v1/reports"]["get"]["responses"]["200"]["content"]["application/json"];
+export type ReportListItem = ReportListResponse["items"][number];
 
 // compose and .env.example call it NEXT_PUBLIC_API_BASE_URL; accept both names.
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
@@ -34,6 +37,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new Error(`API error (${res.status}): ${res.statusText}`);
   }
 
+  if (res.status === 204) {
+    return undefined as T;
+  }
   return res.json() as Promise<T>;
 }
 
@@ -49,5 +55,18 @@ export const apiClient = {
   },
   getReport(id: string) {
     return request<ReportResponse>(`/api/v1/reports/${encodeURIComponent(id)}`);
+  },
+  listReports(params: { query?: string; page?: number; pageSize?: number } = {}) {
+    const search = new URLSearchParams({
+      page: String(params.page ?? 1),
+      page_size: String(params.pageSize ?? 50),
+    });
+    if (params.query?.trim()) {
+      search.set("query", params.query.trim());
+    }
+    return request<ReportListResponse>(`/api/v1/reports?${search.toString()}`);
+  },
+  deleteReport(id: string) {
+    return request<void>(`/api/v1/reports/${encodeURIComponent(id)}`, { method: "DELETE" });
   },
 };
