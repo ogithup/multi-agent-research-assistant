@@ -16,6 +16,7 @@ import structlog
 from arq.connections import RedisSettings
 from redis.asyncio import Redis
 
+from app import telemetry
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.session import Database
@@ -44,6 +45,7 @@ async def startup(ctx: dict[str, Any]) -> None:
     settings: Settings = ctx.get("settings") or get_settings()
     ctx["settings"] = settings
     configure_logging(settings)
+    telemetry.init_telemetry(release=settings.APP_VERSION)  # no-op without Langfuse keys
 
     stack = AsyncExitStack()
     ctx["exit_stack"] = stack
@@ -89,6 +91,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     stack: AsyncExitStack | None = ctx.get("exit_stack")
     if stack is not None:
         await stack.aclose()
+    telemetry.get_tracer().flush()  # send buffered traces before the process exits
     logger.info("worker_stopped")
 
 

@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import telemetry
 from app.api.v1 import build_api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
@@ -28,6 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.settings = settings
+        telemetry.init_telemetry(release=settings.APP_VERSION)  # no-op without Langfuse keys
         if getattr(app.state, "db", None) is None:
             app.state.db = Database(settings.DATABASE_URL, echo=settings.DATABASE_ECHO)
         created_arq_pool = False
@@ -51,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if created_arq_pool and getattr(app.state, "arq_pool", None) is not None:
                 await app.state.arq_pool.aclose()
             await app.state.db.dispose()
+            telemetry.get_tracer().flush()
 
     app = FastAPI(
         title=settings.APP_NAME,

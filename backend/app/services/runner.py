@@ -93,10 +93,14 @@ def result_from_state(state: ResearchState) -> RunnerResult:
 
 
 def _default_llm(job: ResearchJobInput) -> LLMClient:
+    from app import telemetry
     from app.llm.gateway import LiteLLMProvider, LLMGateway
 
     # One gateway per job: it owns the job's CostLedger and budget (NFR-09).
-    return LLMGateway(LiteLLMProvider(), budget_usd=job.params.max_budget_usd)
+    # instrument_gateway records every provider call as a Langfuse generation.
+    return telemetry.instrument_gateway(
+        LLMGateway(LiteLLMProvider(), budget_usd=job.params.max_budget_usd)
+    )
 
 
 def _default_tools() -> ToolRegistryLike:

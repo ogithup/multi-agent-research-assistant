@@ -151,10 +151,6 @@ async def test_trace_hierarchy_graph_v1(cassette: Any, tracer: RecordingTracer) 
     assert trace.metadata["status"] == "completed"
 
 
-@pytest.mark.xfail(
-    reason="execute_research_job henüz telemetry.job_trace açmıyor (Muhammed, job_service.py)",
-    strict=False,
-)
 async def test_worker_path_creates_langfuse_trace(
     cassette: Any, pg_database: Any, tracer: RecordingTracer
 ) -> None:
