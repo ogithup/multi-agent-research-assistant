@@ -1,4 +1,7 @@
-"""Writer v0: sourced Markdown report from the shared state."""
+"""Writer: v0 (tek LLM çağrısı) ve v1 (bölüm bölüm, akışlı) aynı ajanda.
+
+Analiz doluysa v1 çalışır; analiz yoksa (Sprint 1 MVP graph'ı) v0 aynen çalışır.
+"""
 
 from __future__ import annotations
 
@@ -13,7 +16,8 @@ from app.agents.writer.citations import (
     map_citations_to_sources,
     remove_citations,
 )
-from app.orchestrator.contracts import Citation, Evidence, Report, Source
+from app.agents.writer.report_v1 import run_v1
+from app.orchestrator.contracts import Analysis, Citation, Evidence, Report, Source
 from app.orchestrator.registry import register_agent
 from app.orchestrator.state import ResearchState
 
@@ -37,13 +41,23 @@ def _document(n: int, source: Source, evidence: list[Evidence]) -> str:
     return f'<document id="{source.id}" n="{n}" source="{url}">\n{_as_data(body)}\n</document>'
 
 
+def _has_analysis(analysis: Analysis | None) -> bool:
+    """v1 runs only when the Analyst produced findings or a table."""
+    return analysis is not None and bool(
+        analysis.findings or (analysis.table is not None and analysis.table.rows)
+    )
+
+
 @register_agent("writer")
 class WriterAgent:
-    """Sprint 1 Writer v0: yapilandirilmis sablona gore atifli Markdown rapor uretir."""
+    """Writer: v1 (analizli, akışlı) veya v0 (analizsiz) rapor üretir."""
 
     name: ClassVar[str] = "writer"
 
     async def run(self, state: ResearchState, ctx: AgentContext) -> dict[str, Any]:
+        if _has_analysis(state.get("analysis")):
+            return await run_v1(state, ctx)
+
         usable = [
             s for s in state["sources"] if s.accessible and is_valid_source_link(s.url or s.doi)
         ]

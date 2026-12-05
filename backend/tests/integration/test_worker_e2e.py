@@ -143,7 +143,10 @@ async def test_trace_hierarchy_graph_v1(cassette: Any, tracer: RecordingTracer) 
     assert "reader" in names
     assert all(s.parent is trace for s in tracer.find("span", "searcher"))
     assert tracer.one("generation", "llm.planner").path == "research > planner > llm.planner"
-    assert tracer.one("generation", "llm.writer").path == "research > writer > llm.writer"
+    # Writer v1 asks the model twice: the summary and the limitations.
+    writer_calls = tracer.find("generation", "llm.writer")
+    assert len(writer_calls) == 2
+    assert all(g.path == "research > writer > llm.writer" for g in writer_calls)
     assert trace.output["cost_usd"] == pytest.approx(final["cost"].total_usd, abs=1e-6)
     assert trace.metadata["status"] == "completed"
 
@@ -168,6 +171,9 @@ async def test_resume_from_checkpoint_skips_finished_steps(
 ) -> None:
     """NFR-06: writer çökerse, aynı job tekrar koşunca planner/searcher yeniden çalışmaz."""
 
+    class WorkerDied(BaseException):  # noqa: N818 - a crash, not an error an agent may handle
+        """Not an Exception: agents (e.g. the Writer's LLM fallbacks) must not swallow it."""
+
     class Counting:
         def __init__(self, inner: Any, fail_role: str | None) -> None:
             self.inner, self.fail_role, self.roles = inner, fail_role, []
@@ -176,7 +182,7 @@ async def test_resume_from_checkpoint_skips_finished_steps(
             role = telemetry.current_llm_role()
             self.roles.append(role)
             if role == self.fail_role:
-                raise LLMProviderError("worker öldü")
+                raise WorkerDied("worker öldü")
             return await self.inner.generate(**kw)
 
     async def no_sleep(_: float) -> None:
@@ -188,7 +194,7 @@ async def test_resume_from_checkpoint_skips_finished_steps(
         llm=telemetry.instrument_gateway(LLMGateway(crashing, sleep=no_sleep)),
         tools=fixture_registry().registry,
     )
-    with pytest.raises(LLMProviderError):
+    with pytest.raises(WorkerDied):
         await run_research(job, ctx1, checkpointer=checkpointer)
     assert "planner" in crashing.roles
 
