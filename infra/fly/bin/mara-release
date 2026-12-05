@@ -1,0 +1,10 @@
+#!/bin/sh
+# Fly release_command: yeni sürüm trafiğe girmeden önce bir kez çalışır.
+# Başarısız olursa deploy durur, eski sürüm çalışmaya devam eder.
+set -eu
+cd /srv/backend
+if [ -f alembic.ini ]; then
+  echo "[mara-release] alembic upgrade head"
+  exec alembic upgrade head
+fi
+echo "[mara-release] alembic.ini yok (S1-MU-2 main'de değil), migration atlandı"

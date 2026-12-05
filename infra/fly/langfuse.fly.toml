@@ -1,0 +1,38 @@
+# Staging Langfuse v2 (lokal compose ile aynı sürüm). Sahibi: Furkan (S2-FU-3).
+# Neden Langfuse Cloud değil? Cloud 16 Kasım 2026'dan beri v4 çalışıyor ve Python SDK v2'yi
+# ingestion'da reddediyor; backend `langfuse>=2.50,<3` kullanıyor. SDK yükseltmesi ayrı iş.
+# Veritabanı: mara-staging-db içindeki ayrı `langfuse` DB'si.
+app = "mara-staging-langfuse"
+primary_region = "fra"
+
+[build]
+  image = "langfuse/langfuse:2"
+
+[env]
+  TELEMETRY_ENABLED = "false"
+  AUTH_DISABLE_SIGNUP = "true"      # herkese açık URL: sadece init kullanıcısı girer
+  LANGFUSE_INIT_ORG_ID = "mara"
+  LANGFUSE_INIT_ORG_NAME = "MARA"
+  LANGFUSE_INIT_PROJECT_ID = "mara-staging"
+  LANGFUSE_INIT_PROJECT_NAME = "multi-agent-research (staging)"
+  # fly secrets: DATABASE_URL, NEXTAUTH_URL, NEXTAUTH_SECRET, SALT,
+  #   LANGFUSE_INIT_PROJECT_PUBLIC_KEY, LANGFUSE_INIT_PROJECT_SECRET_KEY,
+  #   LANGFUSE_INIT_USER_EMAIL, LANGFUSE_INIT_USER_NAME, LANGFUSE_INIT_USER_PASSWORD
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "60s"            # ilk açılışta migration çalıştırır
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/public/health"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

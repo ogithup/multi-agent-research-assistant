@@ -1,0 +1,22 @@
+# Staging Postgres 16 + pgvector (lokal compose ile aynı imaj). Sadece Fly özel ağında:
+# mara-staging-db.internal:5432 — dışarıya port açılmaz. Sahibi: Furkan (S2-FU-3).
+# Kurulum: infra/fly/README.md §2. Yedek: Fly volume snapshot'ları (günlük, 5 gün).
+app = "mara-staging-db"
+primary_region = "fra"
+
+[build]
+  image = "pgvector/pgvector:pg16"
+
+[env]
+  POSTGRES_USER = "mara"
+  POSTGRES_DB = "mara"
+  PGDATA = "/var/lib/postgresql/data/pgdata"
+  # POSTGRES_PASSWORD: fly secrets
+
+[mounts]
+  source = "pgdata"
+  destination = "/var/lib/postgresql/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

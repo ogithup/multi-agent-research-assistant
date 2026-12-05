@@ -1,0 +1,127 @@
+# Staging deploy (S2-FU-3 · sahibi: Furkan). Kurulum: infra/fly/README.md
+#
+# main'e merge → CI iş akışı yeşil biter → bu iş akışı o commit'i Fly.io'ya deploy eder.
+# Elle: Actions → "Deploy staging" → Run workflow.
+#
+# Repo ayarları (Settings → Secrets and variables → Actions):
+#   secret   FLY_API_TOKEN            fly tokens create deploy -a <api> ...  (README §4)
+#   variable FLY_API_APP (ops.)       varsayılan mara-staging-api
+#   variable FLY_WEB_APP (ops.)       varsayılan mara-staging-web
+# FLY_API_TOKEN yoksa iş akışı hata vermez, "atlandı" notu düşer (fork'lar, kurulum öncesi).
+name: Deploy staging
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Deploy edilecek commit/branch (varsayılan: main)"
+        required: false
+        default: main
+
+# Aynı anda tek deploy; sıradaki bekler, iptal edilmez (yarım deploy kalmasın).
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  API_APP: ${{ vars.FLY_API_APP || 'mara-staging-api' }}
+  WEB_APP: ${{ vars.FLY_WEB_APP || 'mara-staging-web' }}
+
+jobs:
+  deploy:
+    # Sadece main'e push sonrası başarılı CI (PR CI'ları deploy etmez) veya elle tetikleme.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: https://${{ vars.FLY_WEB_APP || 'mara-staging-web' }}.fly.dev
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      SHA: ${{ github.event.workflow_run.head_sha || inputs.ref || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Ne deploy edilecek?
+        id: plan
+        run: |
+          token=$([ -n "$FLY_API_TOKEN" ] && echo true || echo false)
+          # API: Muhammed'in app factory'si (S1-MU-1) main'de mi?
+          api=$([ -f backend/app/main.py ] && [ -f backend/uv.lock ] && echo true || echo false)
+          # Web: prod imajı Next.js standalone çıktısı ister (Ezgi, next.config).
+          web=false
+          if [ -f frontend/package.json ] && grep -Eqs 'output:\s*["'\'']standalone' frontend/next.config.*; then
+            web=true
+          fi
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Staging deploy · \`${SHA:0:7}\`"
+            echo "| Bileşen | Durum |"
+            echo "|---|---|"
+            echo "| FLY_API_TOKEN | $([ "$token" = true ] && echo var || echo '**yok → deploy atlandı**') |"
+            echo "| API + worker (\`$API_APP\`) | $([ "$api" = true ] && echo deploy || echo 'atlandı: backend/app/main.py yok') |"
+            echo "| Web (\`$WEB_APP\`) | $([ "$web" = true ] && echo deploy || echo 'atlandı: next.config içinde output: \"standalone\" yok') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$web" = true ] || echo "::warning::Web deploy atlandı: frontend/next.config.* içine output: \"standalone\" eklenmeli (Ezgi)."
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.plan.outputs.token == 'true'
+
+      - name: API + worker deploy (release_command → alembic upgrade head)
+        if: steps.plan.outputs.token == 'true' && steps.plan.outputs.api == 'true'
+        run: |
+          flyctl deploy . \
+            --config infra/fly/api.fly.toml \
+            --app "$API_APP" \
+            --dockerfile infra/docker/backend.Dockerfile \
+            --build-target prod \
+            --remote-only \
+            --image-label "sha-${SHA:0:12}" \
+            --env APP_RELEASE="${SHA:0:12}" \
+            --wait-timeout 5m
+
+      - name: Web deploy
+        if: steps.plan.outputs.token == 'true' && steps.plan.outputs.web == 'true'
+        run: |
+          flyctl deploy . \
+            --config infra/fly/web.fly.toml \
+            --app "$WEB_APP" \
+            --dockerfile infra/docker/frontend.Dockerfile \
+            --build-target prod \
+            --build-arg NEXT_PUBLIC_API_BASE_URL="https://$API_APP.fly.dev" \
+            --remote-only \
+            --image-label "sha-${SHA:0:12}" \
+            --wait-timeout 5m
+
+      - name: Duman testi
+        if: steps.plan.outputs.token == 'true' && (steps.plan.outputs.api == 'true' || steps.plan.outputs.web == 'true')
+        run: |
+          check() {  # check <ad> <url>
+            for i in $(seq 1 20); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$2" || true)
+              if [ "$code" = "200" ]; then echo "$1 OK ($2)"; return 0; fi
+              echo "$1 bekleniyor ($code) ..."; sleep 6
+            done
+            echo "::error::$1 sağlıksız: $2"; return 1
+          }
+          if [ "${{ steps.plan.outputs.api }}" = true ]; then
+            check api "https://$API_APP.fly.dev/api/v1/health"
+          fi
+          if [ "${{ steps.plan.outputs.web }}" = true ]; then
+            check web "https://$WEB_APP.fly.dev/"
+          fi
+          echo "Geri almak için: flyctl releases -a $API_APP  →  flyctl deploy --image <önceki imaj> -a $API_APP" >> "$GITHUB_STEP_SUMMARY"

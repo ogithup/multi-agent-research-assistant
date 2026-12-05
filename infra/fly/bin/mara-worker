@@ -1,0 +1,10 @@
+#!/bin/sh
+# ARQ worker process'i. S2-MU-1 (app/workers/worker.py) main'e girene kadar boşta bekler,
+# böylece makine yeniden başlatma döngüsüne girmez ve deploy kırılmaz.
+set -eu
+cd /srv/backend
+if [ -f app/workers/worker.py ]; then
+  exec arq app.workers.worker.WorkerSettings
+fi
+echo "[mara-worker] app/workers/worker.py yok (S2-MU-1 bekleniyor); worker boşta." >&2
+exec sleep infinity

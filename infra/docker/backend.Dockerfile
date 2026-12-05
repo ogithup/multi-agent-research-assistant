@@ -26,6 +26,8 @@ EXPOSE 8000
 # Prod: sadece runtime bağımlılıkları, root olmayan kullanıcı.
 FROM deps AS prod
 COPY backend/ ./
+# Fly.io staging (S2-FU-3): release (alembic) ve worker giriş betikleri
+COPY --chmod=0755 infra/fly/bin/ /usr/local/bin/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev \
  && useradd --create-home --uid 10001 app

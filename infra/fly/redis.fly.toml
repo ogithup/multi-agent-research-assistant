@@ -1,0 +1,21 @@
+# Staging Redis 7 (ARQ kuyruğu + SSE Pub/Sub + iptal bayrakları). Sadece özel ağ:
+# mara-staging-redis.internal:6379. Sahibi: Furkan (S2-FU-3).
+# Neden Upstash değil? ARQ kuyruğu saniyede birkaç kez yokluyor; istek başı ücretlendirilen
+# Redis'te bu ücretsiz kotayı günler içinde bitirir. Küçük bir makine sabit ve ucuz.
+app = "mara-staging-redis"
+primary_region = "fra"
+
+[build]
+  image = "redis:7-alpine"
+
+[processes]
+  # REDIS_PASSWORD: fly secrets. IPv6 dinlemesi şart (.internal adresleri IPv6).
+  app = "sh -c 'exec redis-server --appendonly yes --dir /data --bind 0.0.0.0 :: --requirepass \"$REDIS_PASSWORD\"'"
+
+[mounts]
+  source = "redisdata"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
