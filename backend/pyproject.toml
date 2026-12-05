@@ -46,6 +46,7 @@ dependencies = [
 dev = [
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "aiosqlite>=0.20",  # birim testleri Docker'sız SQLite in-memory ile koşar
     "pytest-cov>=6.0",
     "respx>=0.21",
     "testcontainers[postgres,redis]>=4.8",
