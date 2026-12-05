@@ -129,3 +129,18 @@ def test_render_tree_for_debugging() -> None:
     h.update(output="x")
     s.end()
     assert rec.render("t") == "trace:research\n  span:planner"
+
+
+def test_job_trace_can_skip_job_metrics(
+    tracer: RecordingTracer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """job_service metrikleri kendisi yazıyor: job_trace onları ikinci kez saymamalı."""
+
+    def no_metrics() -> Any:
+        raise AssertionError("job metrikleri yazılmamalıydı")
+
+    monkeypatch.setattr("app.telemetry.hooks._metrics", no_metrics)
+    with telemetry.job_trace(job_id="jm", user_id="u", question="q", record_metrics=False) as h:
+        h.update(metadata={"status": "completed", "cost_usd": 0.1})
+    assert tracer.trace("jm").metadata["status"] == "completed"
+    assert tracer.flushes == 1
