@@ -23,6 +23,7 @@ from sqlalchemy import func, select
 from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import telemetry
 from app.agents.base import EmitFn
 from app.core.errors import NotFoundError
 from app.db.base import utcnow
@@ -33,7 +34,6 @@ from app.orchestrator.events import CancelSignal
 from app.orchestrator.graph import JobCancelledError
 from app.services.runner import ResearchJobInput, ResearchRunner, RunnerResult, RunnerSource
 from app.telemetry import metrics
-from app.telemetry.context import bind_job
 from app.workers.publisher import EventPublisher, persist_and_publish_event
 
 logger = structlog.get_logger(__name__)
@@ -347,9 +347,15 @@ async def execute_research_job(
         )
         return current_status
 
-    with bind_job(job_input.job_id, job_input.user_id):
+    depth = job_input.params.depth.value
+    with telemetry.job_trace(
+        job_id=job_input.job_id,
+        user_id=job_input.user_id,
+        question=job_input.question,
+        depth=depth,
+        record_metrics=False,  # _record_metrics below already writes the job metrics
+    ) as trace:
         started = time.monotonic()
-        depth = job_input.params.depth.value
         logger.info("job_started", depth=depth)
         metrics.JOBS_RUNNING.inc()
         try:
@@ -364,6 +370,7 @@ async def execute_research_job(
                     db, job_id, cost_usd=partial_cost, plan=partial_plan, publisher=publisher
                 )
                 _record_metrics(JobStatus.CANCELLED, depth, started, partial_cost)
+                trace.update(metadata={"status": "cancelled", "cost_usd": partial_cost})
                 logger.info("job_cancelled", cost_usd=partial_cost)
                 return JobStatus.CANCELLED
             except TimeoutError:
@@ -372,6 +379,7 @@ async def execute_research_job(
                     db, job_id, "TIMEOUT", f"Job exceeded {timeout_s:g}s", publisher=publisher
                 )
                 _record_metrics(JobStatus.FAILED, depth, started, 0.0)
+                trace.update(metadata={"status": "failed", "error_code": "TIMEOUT"})
                 return JobStatus.FAILED
             except Exception as exc:
                 code = (
@@ -384,6 +392,7 @@ async def execute_research_job(
                     db, job_id, code, f"{type(exc).__name__}: {exc}", publisher=publisher
                 )
                 _record_metrics(JobStatus.FAILED, depth, started, 0.0)
+                trace.update(metadata={"status": "failed", "error_code": code})
                 return JobStatus.FAILED
 
             try:
@@ -394,9 +403,18 @@ async def execute_research_job(
                     db, job_id, "PERSISTENCE_ERROR", type(exc).__name__, publisher=publisher
                 )
                 _record_metrics(JobStatus.FAILED, depth, started, 0.0)
+                trace.update(metadata={"status": "failed", "error_code": "PERSISTENCE_ERROR"})
                 return JobStatus.FAILED
 
             _record_metrics(JobStatus.COMPLETED, depth, started, result.cost_usd)
+            trace.update(
+                output={
+                    "report_id": str(report_id),
+                    "sources": len(result.sources),
+                    "partial": result.partial,
+                },
+                metadata={"status": "completed", "cost_usd": result.cost_usd},
+            )
             logger.info("job_completed", report_id=str(report_id), cost_usd=result.cost_usd)
             return JobStatus.COMPLETED
         finally:
