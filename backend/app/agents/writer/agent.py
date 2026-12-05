@@ -17,7 +17,7 @@ from app.agents.writer.citations import (
     remove_citations,
 )
 from app.agents.writer.report_v1 import run_v1
-from app.orchestrator.contracts import Citation, Evidence, Report, Source
+from app.orchestrator.contracts import Analysis, Citation, Evidence, Report, Source
 from app.orchestrator.registry import register_agent
 from app.orchestrator.state import ResearchState
 
@@ -41,9 +41,11 @@ def _document(n: int, source: Source, evidence: list[Evidence]) -> str:
     return f'<document id="{source.id}" n="{n}" source="{url}">\n{_as_data(body)}\n</document>'
 
 
-def _has_analysis(analysis: Any) -> bool:
-    """v1 sadece Analyst gerçekten bulgu veya tablo ürettiyse çalışır."""
-    return bool(getattr(analysis, "findings", None) or getattr(analysis, "table_rows", None))
+def _has_analysis(analysis: Analysis | None) -> bool:
+    """v1 runs only when the Analyst produced findings or a table."""
+    return analysis is not None and bool(
+        analysis.findings or (analysis.table is not None and analysis.table.rows)
+    )
 
 
 @register_agent("writer")
