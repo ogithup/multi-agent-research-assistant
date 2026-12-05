@@ -1,0 +1,11 @@
+# gitleaks ayarlari (CI'daki "gitleaks (tum gecmis)" adimi ve pre-commit bunu otomatik okur)
+title = "multi-agent-research-assistant"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "LLM kasetleri: 'key' alani istemin hash'i, sir degil (generic-api-key yanlis alarmi)"
+paths = [
+  '''backend/tests/integration/cassettes/.*\.json$''',
+]
