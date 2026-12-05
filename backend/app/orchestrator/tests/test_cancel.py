@@ -1,4 +1,5 @@
 import asyncio
+import time
 from typing import Any
 
 import pytest
@@ -30,7 +31,12 @@ class FakeRedis:
 @pytest.fixture
 def agents(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     """Planner, a searcher that can hang, and a log of what ran."""
-    log: dict[str, Any] = {"ran": [], "hang": False, "interrupted": False}
+    log: dict[str, Any] = {
+        "ran": [],
+        "hang": False,
+        "interrupted": False,
+        "hanging": asyncio.Event(),  # set once the hanging searcher is running
+    }
 
     class Planner:
         async def run(self, state: Any, ctx: Any) -> dict[str, Any]:
@@ -42,6 +48,7 @@ def agents(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
         async def run_sub_question(self, sub: Any, state: Any, ctx: Any) -> dict[str, Any]:
             log["ran"].append(sub.id)
             if log["hang"] and sub.id == "q2":
+                log["hanging"].set()
                 try:
                     await asyncio.sleep(30)
                 except asyncio.CancelledError:
@@ -75,10 +82,12 @@ async def test_cancel_interrupts_a_running_agent_and_keeps_partial_state(
     run = asyncio.create_task(
         run_research(ResearchJob("j1", "u", "q"), _ctx(events), config=FAST, cancel=signal)
     )
-    await asyncio.sleep(0.2)
+    await asyncio.wait_for(agents["hanging"].wait(), timeout=30)
+    requested = time.monotonic()
     await signal.request("j1")
     with pytest.raises(JobCancelledError) as caught:
-        await asyncio.wait_for(run, timeout=5)  # FR-16
+        await asyncio.wait_for(run, timeout=30)
+    assert time.monotonic() - requested < 5  # FR-16: effective within 5 seconds
     assert agents["interrupted"] and "reader" not in agents["ran"]
     assert caught.value.state["plan"] is not None and caught.value.state["report"] is None
     assert events[-1].type == "failed" and events[-1].data["error_code"] == "CANCELLED"
