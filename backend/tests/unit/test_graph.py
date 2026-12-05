@@ -88,8 +88,11 @@ async def test_pipeline_produces_plan_evidence_and_sourced_report() -> None:
         "searcher",
         "searcher",
         "reader",
+        "analyst",  # registered, runs between Reader and Writer
         "writer",
     ]
+    # Without an analyst fixture the agent degrades to an "unknown" instead of failing the job.
+    assert final["analysis"] is not None and final["analysis"].unknowns
     assert [e.type for e in events].count("source_found") == 4
     assert events[-1].type == "completed" and all("ts" in e.data for e in events)
 

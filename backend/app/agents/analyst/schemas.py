@@ -1,4 +1,5 @@
 """Analyst'in LLM'den istediği çıktı şekli (sadece bu klasörde kullanılır)."""
+
 from __future__ import annotations
 
 from typing import Literal

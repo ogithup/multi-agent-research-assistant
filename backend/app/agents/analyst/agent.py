@@ -3,6 +3,7 @@
 Akış: kanıtları seç -> LLM'e ver -> çıktıyı doğrula (uydurma id'leri at)
       -> aynı konuda farklı değer varsa çelişki ekle -> Analysis döndür.
 """
+
 from __future__ import annotations
 
 import logging
@@ -12,11 +13,13 @@ from typing import Any
 from app.agents.analyst.schemas import (
     AnalystOutput,
     ConflictClaim,
-    Contradiction,
+    TableCell,
 )
+from app.agents.analyst.schemas import Contradiction as ConflictOutput
 from app.agents.base import AgentContext
-from app.orchestrator.contracts import Analysis  # KONTROL ET: isim/alanlar contracts.py ile aynı mı?
-from app.orchestrator.registry import register_agent  # KONTROL ET: import yolu
+from app.llm.gateway import BudgetExceededError
+from app.orchestrator import contracts
+from app.orchestrator.registry import register_agent
 from app.orchestrator.state import ResearchState
 
 log = logging.getLogger(__name__)
@@ -47,7 +50,7 @@ def render_evidence(items: list[Any]) -> str:
         quote = str(_get(e, "quote", "")).replace("</", "<\\/")
         parts.append(
             f'<evidence id="{_get(e, "id")}" source="{_get(e, "source_id")}" '
-            f'page="{_get(e, "page", "")}" score="{_get(e, "score", "")}">\n{quote}\n</evidence>'
+            f'location="{_get(e, "location", "")}" score="{_get(e, "score", "")}">\n{quote}\n</evidence>'
         )
     return "\n".join(parts)
 
@@ -95,11 +98,11 @@ def _norm(v: str) -> str:
     return "".join(ch for ch in v.lower() if ch.isalnum() or ch in ".,%")
 
 
-def find_conflicts(out: AnalystOutput) -> list[Contradiction]:
+def find_conflicts(out: AnalystOutput) -> list[ConflictOutput]:
     """Güvenlik ağı: LLM çelişkiyi kaçırsa bile, tabloda aynı konu için farklı değer varsa yakala."""
-    found: list[Contradiction] = []
+    found: list[ConflictOutput] = []
     for row in out.table_rows:
-        by_subject: dict[str, list] = {}
+        by_subject: dict[str, list[TableCell]] = {}
         for cell in row.cells:
             if cell.value != "—":
                 by_subject.setdefault(cell.subject, []).append(cell)
@@ -112,7 +115,7 @@ def find_conflicts(out: AnalystOutput) -> list[Contradiction]:
                 ]
                 if len(claims) >= 2:
                     found.append(
-                        Contradiction(
+                        ConflictOutput(
                             topic=f"{subject} — {row.metric}",
                             claims=claims,
                             note="Kaynaklar farklı değer bildiriyor.",
@@ -121,7 +124,7 @@ def find_conflicts(out: AnalystOutput) -> list[Contradiction]:
     return found
 
 
-def merge_conflicts(out: AnalystOutput, extra: list[Contradiction]) -> None:
+def merge_conflicts(out: AnalystOutput, extra: list[ConflictOutput]) -> None:
     """Zaten listelenmiş konuyu ikinci kez ekleme."""
     have = {c.topic.lower() for c in out.contradictions}
     for c in extra:
@@ -129,9 +132,57 @@ def merge_conflicts(out: AnalystOutput, extra: list[Contradiction]) -> None:
             out.contradictions.append(c)
 
 
-def to_analysis(out: AnalystOutput) -> Analysis:
-    """TEK UYARLAMA NOKTASI: contracts.py'deki Analysis alanları farklıysa sadece burayı düzelt."""
-    return Analysis.model_validate(out.model_dump())
+def to_analysis(out: AnalystOutput, lang: str = "tr") -> contracts.Analysis:
+    """Map the agent's output onto the shared ``Analysis`` contract.
+
+    The contract has no confidence field and one flat table; contradiction values
+    are kept in the note so the Writer can show them next to the evidence ids.
+    """
+    table: contracts.ComparisonTable | None = None
+    if out.table_rows:
+        subjects: list[str] = []
+        for row in out.table_rows:
+            for cell in row.cells:
+                if cell.subject not in subjects:
+                    subjects.append(cell.subject)
+        rows: list[list[str]] = []
+        row_citations: list[list[str]] = []
+        for row in out.table_rows:
+            by_subject = {cell.subject: cell for cell in row.cells}
+            rows.append(
+                [row.metric, *[by_subject[s].value if s in by_subject else "—" for s in subjects]]
+            )
+            row_citations.append(
+                list(dict.fromkeys(i for cell in row.cells for i in cell.evidence_ids))
+            )
+        table = contracts.ComparisonTable(
+            columns=["Metrik" if lang == "tr" else "Metric", *subjects],
+            rows=rows,
+            row_citations=row_citations,
+        )
+    return contracts.Analysis(
+        table=table,
+        findings=[
+            contracts.Finding(text=f.statement, evidence_ids=list(f.evidence_ids))
+            for f in out.findings
+        ],
+        contradictions=[
+            contracts.Contradiction(
+                topic=c.topic,
+                evidence_ids=[claim.evidence_id for claim in c.claims],
+                note=" ".join(
+                    part
+                    for part in (
+                        c.note,
+                        "; ".join(f"{claim.value} ({claim.evidence_id})" for claim in c.claims),
+                    )
+                    if part
+                ),
+            )
+            for c in out.contradictions
+        ],
+        unknowns=list(out.unknowns),
+    )
 
 
 def _coerce(result: Any) -> AnalystOutput:
@@ -144,14 +195,14 @@ def _coerce(result: Any) -> AnalystOutput:
 class AnalystAgent:
     name = "analyst"
 
-    async def run(self, state: ResearchState, ctx: AgentContext) -> dict:
+    async def run(self, state: ResearchState, ctx: AgentContext) -> dict[str, Any]:
+        lang = str(_get(state.get("params"), "lang", "tr"))
         evidence = select_evidence(list(state.get("evidence", [])))
         if not evidence:
             empty = AnalystOutput(unknowns=["Analiz için yeterli kanıt bulunamadı."])
-            return {"analysis": to_analysis(empty)}
+            return {"analysis": to_analysis(empty, lang)}
 
         system = (PROMPT_DIR / "system.md").read_text(encoding="utf-8")
-        lang = _get(state.get("params"), "lang", "tr")
         subs = "\n".join(f"- {q}" for q in _sub_questions(state.get("plan")))
         user = (
             f"Output language: {lang}\n"
@@ -161,15 +212,16 @@ class AnalystAgent:
         )
 
         try:
-            # KONTROL ET: gateway'in gerçek imzası (llm/gateway.py). Sadece bu çağrıyı uyarla.
             raw = await ctx.llm.complete(
-                role="analyst", system=system, user=user, response_model=AnalystOutput
+                role="analyst", system=system, prompt=user, schema=AnalystOutput, cache_system=True
             )
             out = _coerce(raw)
-        except Exception:  # noqa: BLE001 - tek ajan hatası job'u düşürmesin
+        except BudgetExceededError:
+            raise  # a spent budget must stop the job, not become an "unknown"
+        except Exception:  # a single agent failure must not sink the job
             log.exception("analyst LLM çağrısı başarısız")
             fail = AnalystOutput(unknowns=["Analiz üretilemedi (LLM hatası)."])
-            return {"analysis": to_analysis(fail)}
+            return {"analysis": to_analysis(fail, lang)}
 
         valid_ids = {str(_get(e, "id")) for e in evidence}
         out, dropped = validate_output(out, valid_ids)
@@ -177,4 +229,4 @@ class AnalystAgent:
             log.warning("analyst: %d doğrulanamayan öğe elendi", dropped)
             out.unknowns.append(f"{dropped} doğrulanamayan öğe analizden çıkarıldı.")
         merge_conflicts(out, find_conflicts(out))
-        return {"analysis": to_analysis(out)}
+        return {"analysis": to_analysis(out, lang)}
