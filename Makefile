@@ -10,7 +10,7 @@ OPENAPI   := docs/api/openapi.json
 API_TYPES := frontend/lib/api/schema.d.ts
 
 .PHONY: help env up up-worker down nuke logs ps sh-api migrate migration \
-        install lint fmt typecheck test test-integration cov gen-api check-api \
+        install lint fmt typecheck test test-integration seed-cassettes record-cassettes cov gen-api check-api \
         eval eval-smoke precommit ci
 
 help: ## Komutları listele
@@ -69,8 +69,16 @@ typecheck: ## mypy strict + tsc
 test: ## Birim testleri (FakeLLM, ağ yok)
 	$(BACKEND) uv run pytest -m "not integration"
 
-test-integration: ## Entegrasyon testleri (Docker gerekir, Sprint 2)
+test-integration: ## Entegrasyon testleri: gerçek Postgres+Redis (Docker), LLM kasetten
 	$(BACKEND) uv run pytest -m integration tests/integration
+
+seed-cassettes: ## LLM kasetlerini API anahtarsız, sentetik cevaplarla üret (Docker gerekir)
+	$(BACKEND) LLM_CASSETTE=record LLM_CASSETTE_SEED=1 uv run pytest -m integration tests/integration
+	@echo "Sentetik kasetler üretildi: backend/tests/integration/cassettes/"
+
+record-cassettes: ## LLM kasetlerini gerçek API ile yeniden kaydet (ANTHROPIC_API_KEY, birkaç sent)
+	$(BACKEND) LLM_CASSETTE=record uv run pytest -m integration tests/integration
+	@echo "Kasetler güncellendi: backend/tests/integration/cassettes/ — diff'i inceleyip commit edin."
 
 cov: ## Kapsam raporu (hedef ≥ %70, NFR-15)
 	$(BACKEND) uv run pytest -m "not integration" --cov=app --cov-report=term-missing --cov-report=html
