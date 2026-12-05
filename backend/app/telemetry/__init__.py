@@ -17,6 +17,17 @@ detayları dışarı sızmaz. Telemetri hatası asla job'u düşürmez.
 
     # /metrics (Muhammed)
     body, content_type = telemetry.metrics.render()
+
+Sprint 2 (S2-FU-2):
+
+    # LLM gateway fabrikası (Oğuz): her sağlayıcı çağrısı = generation
+    gateway = telemetry.instrument_gateway(LLMGateway(provider, budget_usd=...))
+
+    # graph v1 düğümleri (Oğuz): her düğüm = span (Send kopyaları dahil)
+    graph.add_node("planner", telemetry.traced_node("planner", planner_node))
+
+    # job sonu (Muhammed): trace çıktısı + maliyet metriği
+    telemetry.finish_job(job, final_state)
 """
 
 from app.telemetry import metrics
@@ -27,21 +38,38 @@ from app.telemetry.context import (
     structlog_trace_processor,
 )
 from app.telemetry.hooks import LLMCallEvent, agent_step, job_trace, on_llm_call
+from app.telemetry.llm import TracedProvider, current_llm_role, instrument_gateway, llm_role
+from app.telemetry.nodes import (
+    finish_job,
+    summarize_final,
+    summarize_state,
+    summarize_update,
+    traced_node,
+)
 from app.telemetry.tracing import NoopTracer, Tracer, get_tracer, init_telemetry, set_tracer
 
 __all__ = [
     "LLMCallEvent",
     "NoopTracer",
+    "TracedProvider",
     "Tracer",
     "agent_step",
     "bind_job",
     "current_job_id",
+    "current_llm_role",
     "current_trace_id",
+    "finish_job",
     "get_tracer",
     "init_telemetry",
+    "instrument_gateway",
     "job_trace",
+    "llm_role",
     "metrics",
     "on_llm_call",
     "set_tracer",
     "structlog_trace_processor",
+    "summarize_final",
+    "summarize_state",
+    "summarize_update",
+    "traced_node",
 ]
