@@ -1,0 +1,166 @@
+{
+  "version": 1,
+  "note": "SENTETİK kaset (make seed-cassettes): istemler gerçek akıştan, cevaplar tests/integration/seed.py'den; token sayıları tahmini. Gerçek kayıt: make record-cassettes.",
+  "interactions": [
+    {
+      "key": "cb287f1dbd7cf165fd3cbdd4",
+      "role": "planner",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "{\"question\": \"Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources s",
+      "text": "{\"sub_questions\": [{\"text\": \"EdgeFace ve GhostFaceNets LFW doğrulama doğruluğu nedir?\", \"queries\": [\"EdgeFace LFW accuracy\", \"GhostFaceNets LFW accuracy\", \"lightweight face recognition LFW benchmark\"], \"source_types\": [\"web\"]}, {\"text\": \"İki model IJB-C'de TAR@FAR=1e-4 ölçütünde nasıl sonuç veriyor?\", \"queries\": [\"EdgeFace IJB-C TAR FAR 1e-4\", \"GhostFaceNets IJB-C results\", \"IJB-C verification lightweight models\"], \"source_types\": [\"web\"]}, {\"text\": \"Parametre sayısı ve FLOPs açısından nasıl karşılaştırılıyorlar?\", \"queries\": [\"EdgeFace parameters MFLOPs\", \"GhostFaceNets FLOPs parameters\", \"EFaR 2023 efficient face recognition competition\"], \"source_types\": [\"web\"]}, {\"text\": \"Aynı cihazda ölçülmüş mobil gecikme karşılaştırması var mı?\", \"queries\": [\"EdgeFace mobile latency\", \"GhostFaceNets inference latency mobile\", \"face recognition latency same device benchmark\"], \"source_types\": [\"web\"]}], \"rationale\": \"Doğruluk, IJB-C, verimlilik ve gecikme ayrı alt sorularda ele alınır.\"}",
+      "input_tokens": 421,
+      "output_tokens": 248,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "1fae8e3f0af69e71d18353bf",
+      "role": "analyst",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Output language: tr\nQuestion: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check wheth",
+      "text": "{\"findings\": [{\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-ef0a6ec0-75d1-5743-aafb-9f51e3d87cfb\"], \"confidence\": \"medium\"}, {\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-978e2efa-2447-5ec9-8c68-bb676ebcefcc\"], \"confidence\": \"medium\"}], \"table_rows\": [{\"metric\": \"LFW doğruluk\", \"cells\": [{\"subject\": \"kaynak 1\", \"value\": \"EFaR 2023 results: LFW accuracy (%), IJ…\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"]}, {\"subject\": \"kaynak 2\", \"value\": \"Our EdgeFace model with 1.77M parameter…\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"]}]}], \"contradictions\": [], \"unknowns\": [\"İki modeli aynı cihazda ölçen bir gecikme kaydı yok.\"]}",
+      "input_tokens": 1125,
+      "output_tokens": 324,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "f067c309bcdbaac3c6107944",
+      "role": "writer",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Soru: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources support a",
+      "text": "## Özet\nKaynaklar EdgeFace ve GhostFaceNets için LFW ve IJB-C (TAR@FAR=1e-4) sonuçlarını, parametre ve FLOPs değerlerini raporluyor [1] [2] [3].\n\n## Bulgular\n- **EdgeFace journal article:** EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions). [1]\n- **EdgeFace preprint:** Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%) [2]\n- **VarGFaceNet preprint:** We employ variable group convolution to design our network which can support large scale face identification while reduce computational cost and parameters. [3]\n- **GhostFaceNets article at Khalifa University:** Evaluation of GhostFaceNets using various benchmarks reveals that these models offer superior performance while requiring a computational complexity of approximately 60-275 MFLOPs. [4]\n- **MobileFaceNets paper PDF:** MobileFaceNet (96 × 96): 18 ms on a Snapdragon 820 CPU using NCNN with four threads. Training dataset: CASIA-WebFace. [5]\n- **GhostFaceNets official repository:** GhostFaceNetV1-1.3-1 (A) trained on MS1MV3: LFW 99.73%, CFP-FP 96.83%, AgeDB-30 98%, IJB-B 93.12%, IJB-C 94.94%. [6]\n- **EFaR 2023 competition report PDF:** the submitted solutions are ranked based on a weighted score of the achieved verification accuracies on a diverse set of benchmarks [7]\n- **PocketNet preprint:** With 0.92M parameters, our smallest network PocketNetS-128 achieved very competitive results to recent SOTA compacted models that contain up to 4M parameters. [8]\n\n## Sınırlılıklar\nİki modeli aynı cihaz ve koşullarda ölçen bir gecikme kaydı kaynaklarda yer almıyor.\n",
+      "input_tokens": 1926,
+      "output_tokens": 413,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "cb287f1dbd7cf165fd3cbdd4",
+      "role": "planner",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "{\"question\": \"Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources s",
+      "text": "{\"sub_questions\": [{\"text\": \"EdgeFace ve GhostFaceNets LFW doğrulama doğruluğu nedir?\", \"queries\": [\"EdgeFace LFW accuracy\", \"GhostFaceNets LFW accuracy\", \"lightweight face recognition LFW benchmark\"], \"source_types\": [\"web\"]}, {\"text\": \"İki model IJB-C'de TAR@FAR=1e-4 ölçütünde nasıl sonuç veriyor?\", \"queries\": [\"EdgeFace IJB-C TAR FAR 1e-4\", \"GhostFaceNets IJB-C results\", \"IJB-C verification lightweight models\"], \"source_types\": [\"web\"]}, {\"text\": \"Parametre sayısı ve FLOPs açısından nasıl karşılaştırılıyorlar?\", \"queries\": [\"EdgeFace parameters MFLOPs\", \"GhostFaceNets FLOPs parameters\", \"EFaR 2023 efficient face recognition competition\"], \"source_types\": [\"web\"]}, {\"text\": \"Aynı cihazda ölçülmüş mobil gecikme karşılaştırması var mı?\", \"queries\": [\"EdgeFace mobile latency\", \"GhostFaceNets inference latency mobile\", \"face recognition latency same device benchmark\"], \"source_types\": [\"web\"]}], \"rationale\": \"Doğruluk, IJB-C, verimlilik ve gecikme ayrı alt sorularda ele alınır.\"}",
+      "input_tokens": 421,
+      "output_tokens": 248,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "1fae8e3f0af69e71d18353bf",
+      "role": "analyst",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Output language: tr\nQuestion: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check wheth",
+      "text": "{\"findings\": [{\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-ef0a6ec0-75d1-5743-aafb-9f51e3d87cfb\"], \"confidence\": \"medium\"}, {\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-978e2efa-2447-5ec9-8c68-bb676ebcefcc\"], \"confidence\": \"medium\"}], \"table_rows\": [{\"metric\": \"LFW doğruluk\", \"cells\": [{\"subject\": \"kaynak 1\", \"value\": \"EFaR 2023 results: LFW accuracy (%), IJ…\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"]}, {\"subject\": \"kaynak 2\", \"value\": \"Our EdgeFace model with 1.77M parameter…\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"]}]}], \"contradictions\": [], \"unknowns\": [\"İki modeli aynı cihazda ölçen bir gecikme kaydı yok.\"]}",
+      "input_tokens": 1125,
+      "output_tokens": 324,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "f067c309bcdbaac3c6107944",
+      "role": "writer",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Soru: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources support a",
+      "text": "## Özet\nKaynaklar EdgeFace ve GhostFaceNets için LFW ve IJB-C (TAR@FAR=1e-4) sonuçlarını, parametre ve FLOPs değerlerini raporluyor [1] [2] [3].\n\n## Bulgular\n- **EdgeFace journal article:** EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions). [1]\n- **EdgeFace preprint:** Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%) [2]\n- **VarGFaceNet preprint:** We employ variable group convolution to design our network which can support large scale face identification while reduce computational cost and parameters. [3]\n- **GhostFaceNets article at Khalifa University:** Evaluation of GhostFaceNets using various benchmarks reveals that these models offer superior performance while requiring a computational complexity of approximately 60-275 MFLOPs. [4]\n- **MobileFaceNets paper PDF:** MobileFaceNet (96 × 96): 18 ms on a Snapdragon 820 CPU using NCNN with four threads. Training dataset: CASIA-WebFace. [5]\n- **GhostFaceNets official repository:** GhostFaceNetV1-1.3-1 (A) trained on MS1MV3: LFW 99.73%, CFP-FP 96.83%, AgeDB-30 98%, IJB-B 93.12%, IJB-C 94.94%. [6]\n- **EFaR 2023 competition report PDF:** the submitted solutions are ranked based on a weighted score of the achieved verification accuracies on a diverse set of benchmarks [7]\n- **PocketNet preprint:** With 0.92M parameters, our smallest network PocketNetS-128 achieved very competitive results to recent SOTA compacted models that contain up to 4M parameters. [8]\n\n## Sınırlılıklar\nİki modeli aynı cihaz ve koşullarda ölçen bir gecikme kaydı kaynaklarda yer almıyor.\n",
+      "input_tokens": 1926,
+      "output_tokens": 413,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "cb287f1dbd7cf165fd3cbdd4",
+      "role": "planner",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "{\"question\": \"Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources s",
+      "text": "{\"sub_questions\": [{\"text\": \"EdgeFace ve GhostFaceNets LFW doğrulama doğruluğu nedir?\", \"queries\": [\"EdgeFace LFW accuracy\", \"GhostFaceNets LFW accuracy\", \"lightweight face recognition LFW benchmark\"], \"source_types\": [\"web\"]}, {\"text\": \"İki model IJB-C'de TAR@FAR=1e-4 ölçütünde nasıl sonuç veriyor?\", \"queries\": [\"EdgeFace IJB-C TAR FAR 1e-4\", \"GhostFaceNets IJB-C results\", \"IJB-C verification lightweight models\"], \"source_types\": [\"web\"]}, {\"text\": \"Parametre sayısı ve FLOPs açısından nasıl karşılaştırılıyorlar?\", \"queries\": [\"EdgeFace parameters MFLOPs\", \"GhostFaceNets FLOPs parameters\", \"EFaR 2023 efficient face recognition competition\"], \"source_types\": [\"web\"]}, {\"text\": \"Aynı cihazda ölçülmüş mobil gecikme karşılaştırması var mı?\", \"queries\": [\"EdgeFace mobile latency\", \"GhostFaceNets inference latency mobile\", \"face recognition latency same device benchmark\"], \"source_types\": [\"web\"]}], \"rationale\": \"Doğruluk, IJB-C, verimlilik ve gecikme ayrı alt sorularda ele alınır.\"}",
+      "input_tokens": 421,
+      "output_tokens": 248,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "1fae8e3f0af69e71d18353bf",
+      "role": "analyst",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Output language: tr\nQuestion: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check wheth",
+      "text": "{\"findings\": [{\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-ef0a6ec0-75d1-5743-aafb-9f51e3d87cfb\"], \"confidence\": \"medium\"}, {\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-978e2efa-2447-5ec9-8c68-bb676ebcefcc\"], \"confidence\": \"medium\"}], \"table_rows\": [{\"metric\": \"LFW doğruluk\", \"cells\": [{\"subject\": \"kaynak 1\", \"value\": \"EFaR 2023 results: LFW accuracy (%), IJ…\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"]}, {\"subject\": \"kaynak 2\", \"value\": \"Our EdgeFace model with 1.77M parameter…\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"]}]}], \"contradictions\": [], \"unknowns\": [\"İki modeli aynı cihazda ölçen bir gecikme kaydı yok.\"]}",
+      "input_tokens": 1125,
+      "output_tokens": 324,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "f067c309bcdbaac3c6107944",
+      "role": "writer",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Soru: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources support a",
+      "text": "## Özet\nKaynaklar EdgeFace ve GhostFaceNets için LFW ve IJB-C (TAR@FAR=1e-4) sonuçlarını, parametre ve FLOPs değerlerini raporluyor [1] [2] [3].\n\n## Bulgular\n- **EdgeFace journal article:** EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions). [1]\n- **EdgeFace preprint:** Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%) [2]\n- **VarGFaceNet preprint:** We employ variable group convolution to design our network which can support large scale face identification while reduce computational cost and parameters. [3]\n- **GhostFaceNets article at Khalifa University:** Evaluation of GhostFaceNets using various benchmarks reveals that these models offer superior performance while requiring a computational complexity of approximately 60-275 MFLOPs. [4]\n- **MobileFaceNets paper PDF:** MobileFaceNet (96 × 96): 18 ms on a Snapdragon 820 CPU using NCNN with four threads. Training dataset: CASIA-WebFace. [5]\n- **GhostFaceNets official repository:** GhostFaceNetV1-1.3-1 (A) trained on MS1MV3: LFW 99.73%, CFP-FP 96.83%, AgeDB-30 98%, IJB-B 93.12%, IJB-C 94.94%. [6]\n- **EFaR 2023 competition report PDF:** the submitted solutions are ranked based on a weighted score of the achieved verification accuracies on a diverse set of benchmarks [7]\n- **PocketNet preprint:** With 0.92M parameters, our smallest network PocketNetS-128 achieved very competitive results to recent SOTA compacted models that contain up to 4M parameters. [8]\n\n## Sınırlılıklar\nİki modeli aynı cihaz ve koşullarda ölçen bir gecikme kaydı kaynaklarda yer almıyor.\n",
+      "input_tokens": 1926,
+      "output_tokens": 413,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "cb287f1dbd7cf165fd3cbdd4",
+      "role": "planner",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "{\"question\": \"Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources s",
+      "text": "{\"sub_questions\": [{\"text\": \"EdgeFace ve GhostFaceNets LFW doğrulama doğruluğu nedir?\", \"queries\": [\"EdgeFace LFW accuracy\", \"GhostFaceNets LFW accuracy\", \"lightweight face recognition LFW benchmark\"], \"source_types\": [\"web\"]}, {\"text\": \"İki model IJB-C'de TAR@FAR=1e-4 ölçütünde nasıl sonuç veriyor?\", \"queries\": [\"EdgeFace IJB-C TAR FAR 1e-4\", \"GhostFaceNets IJB-C results\", \"IJB-C verification lightweight models\"], \"source_types\": [\"web\"]}, {\"text\": \"Parametre sayısı ve FLOPs açısından nasıl karşılaştırılıyorlar?\", \"queries\": [\"EdgeFace parameters MFLOPs\", \"GhostFaceNets FLOPs parameters\", \"EFaR 2023 efficient face recognition competition\"], \"source_types\": [\"web\"]}, {\"text\": \"Aynı cihazda ölçülmüş mobil gecikme karşılaştırması var mı?\", \"queries\": [\"EdgeFace mobile latency\", \"GhostFaceNets inference latency mobile\", \"face recognition latency same device benchmark\"], \"source_types\": [\"web\"]}], \"rationale\": \"Doğruluk, IJB-C, verimlilik ve gecikme ayrı alt sorularda ele alınır.\"}",
+      "input_tokens": 421,
+      "output_tokens": 248,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "1fae8e3f0af69e71d18353bf",
+      "role": "analyst",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Output language: tr\nQuestion: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check wheth",
+      "text": "{\"findings\": [{\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"], \"confidence\": \"medium\"}, {\"statement\": \"Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%)\", \"evidence_ids\": [\"e-ef0a6ec0-75d1-5743-aafb-9f51e3d87cfb\"], \"confidence\": \"medium\"}, {\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-978e2efa-2447-5ec9-8c68-bb676ebcefcc\"], \"confidence\": \"medium\"}], \"table_rows\": [{\"metric\": \"LFW doğruluk\", \"cells\": [{\"subject\": \"kaynak 1\", \"value\": \"EFaR 2023 results: LFW accuracy (%), IJ…\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"]}, {\"subject\": \"kaynak 2\", \"value\": \"Our EdgeFace model with 1.77M parameter…\", \"evidence_ids\": [\"e-427d10da-72df-540d-975e-1fd4decb6e24\"]}]}], \"contradictions\": [], \"unknowns\": [\"İki modeli aynı cihazda ölçen bir gecikme kaydı yok.\"]}",
+      "input_tokens": 1125,
+      "output_tokens": 324,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "f067c309bcdbaac3c6107944",
+      "role": "writer",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Soru: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources support a",
+      "text": "## Özet\nKaynaklar EdgeFace ve GhostFaceNets için LFW ve IJB-C (TAR@FAR=1e-4) sonuçlarını, parametre ve FLOPs değerlerini raporluyor [1] [2] [3].\n\n## Bulgular\n- **EdgeFace journal article:** EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions). [1]\n- **EdgeFace preprint:** Our EdgeFace model with 1.77M parameters achieves state of the art results on LFW (99.73%), IJB-B (92.67%), and IJB-C (94.85%) [2]\n- **VarGFaceNet preprint:** We employ variable group convolution to design our network which can support large scale face identification while reduce computational cost and parameters. [3]\n- **GhostFaceNets article at Khalifa University:** Evaluation of GhostFaceNets using various benchmarks reveals that these models offer superior performance while requiring a computational complexity of approximately 60-275 MFLOPs. [4]\n- **MobileFaceNets paper PDF:** MobileFaceNet (96 × 96): 18 ms on a Snapdragon 820 CPU using NCNN with four threads. Training dataset: CASIA-WebFace. [5]\n- **GhostFaceNets official repository:** GhostFaceNetV1-1.3-1 (A) trained on MS1MV3: LFW 99.73%, CFP-FP 96.83%, AgeDB-30 98%, IJB-B 93.12%, IJB-C 94.94%. [6]\n- **EFaR 2023 competition report PDF:** the submitted solutions are ranked based on a weighted score of the achieved verification accuracies on a diverse set of benchmarks [7]\n- **PocketNet preprint:** With 0.92M parameters, our smallest network PocketNetS-128 achieved very competitive results to recent SOTA compacted models that contain up to 4M parameters. [8]\n\n## Sınırlılıklar\nİki modeli aynı cihaz ve koşullarda ölçen bir gecikme kaydı kaynaklarda yer almıyor.\n",
+      "input_tokens": 1926,
+      "output_tokens": 413,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "cb287f1dbd7cf165fd3cbdd4",
+      "role": "planner",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "{\"question\": \"Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources s",
+      "text": "{\"sub_questions\": [{\"text\": \"EdgeFace ve GhostFaceNets LFW doğrulama doğruluğu nedir?\", \"queries\": [\"EdgeFace LFW accuracy\", \"GhostFaceNets LFW accuracy\", \"lightweight face recognition LFW benchmark\"], \"source_types\": [\"web\"]}, {\"text\": \"İki model IJB-C'de TAR@FAR=1e-4 ölçütünde nasıl sonuç veriyor?\", \"queries\": [\"EdgeFace IJB-C TAR FAR 1e-4\", \"GhostFaceNets IJB-C results\", \"IJB-C verification lightweight models\"], \"source_types\": [\"web\"]}, {\"text\": \"Parametre sayısı ve FLOPs açısından nasıl karşılaştırılıyorlar?\", \"queries\": [\"EdgeFace parameters MFLOPs\", \"GhostFaceNets FLOPs parameters\", \"EFaR 2023 efficient face recognition competition\"], \"source_types\": [\"web\"]}, {\"text\": \"Aynı cihazda ölçülmüş mobil gecikme karşılaştırması var mı?\", \"queries\": [\"EdgeFace mobile latency\", \"GhostFaceNets inference latency mobile\", \"face recognition latency same device benchmark\"], \"source_types\": [\"web\"]}], \"rationale\": \"Doğruluk, IJB-C, verimlilik ve gecikme ayrı alt sorularda ele alınır.\"}",
+      "input_tokens": 421,
+      "output_tokens": 248,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "cb287f1dbd7cf165fd3cbdd4",
+      "role": "planner",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "{\"question\": \"Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources s",
+      "text": "{\"sub_questions\": [{\"text\": \"EdgeFace ve GhostFaceNets LFW doğrulama doğruluğu nedir?\", \"queries\": [\"EdgeFace LFW accuracy\", \"GhostFaceNets LFW accuracy\", \"lightweight face recognition LFW benchmark\"], \"source_types\": [\"web\"]}, {\"text\": \"İki model IJB-C'de TAR@FAR=1e-4 ölçütünde nasıl sonuç veriyor?\", \"queries\": [\"EdgeFace IJB-C TAR FAR 1e-4\", \"GhostFaceNets IJB-C results\", \"IJB-C verification lightweight models\"], \"source_types\": [\"web\"]}, {\"text\": \"Parametre sayısı ve FLOPs açısından nasıl karşılaştırılıyorlar?\", \"queries\": [\"EdgeFace parameters MFLOPs\", \"GhostFaceNets FLOPs parameters\", \"EFaR 2023 efficient face recognition competition\"], \"source_types\": [\"web\"]}, {\"text\": \"Aynı cihazda ölçülmüş mobil gecikme karşılaştırması var mı?\", \"queries\": [\"EdgeFace mobile latency\", \"GhostFaceNets inference latency mobile\", \"face recognition latency same device benchmark\"], \"source_types\": [\"web\"]}], \"rationale\": \"Doğruluk, IJB-C, verimlilik ve gecikme ayrı alt sorularda ele alınır.\"}",
+      "input_tokens": 421,
+      "output_tokens": 248,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "388055f4e78d1607089f2b3d",
+      "role": "analyst",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Output language: tr\nQuestion: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check wheth",
+      "text": "{\"findings\": [{\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"], \"confidence\": \"medium\"}, {\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-978e2efa-2447-5ec9-8c68-bb676ebcefcc\"], \"confidence\": \"medium\"}, {\"statement\": \"EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions).\", \"evidence_ids\": [\"e-98cac0e5-9912-50e3-8d1d-561404735bab\"], \"confidence\": \"medium\"}, {\"statement\": \"GhostFaceNetV1-1.3-1 (A) trained on MS1MV3: LFW 99.73%, CFP-FP 96.83%, AgeDB-30 98%, IJB-B 93.12%, IJB-C 94.94%.\", \"evidence_ids\": [\"e-e41b29d5-7e94-5045-8d7f-b33c352f68be\"], \"confidence\": \"medium\"}], \"table_rows\": [{\"metric\": \"LFW doğruluk\", \"cells\": [{\"subject\": \"kaynak 1\", \"value\": \"EFaR 2023 results: LFW accuracy (%), IJ…\", \"evidence_ids\": [\"e-70e84d72-8322-5762-b24d-a771f92fc44b\"]}, {\"subject\": \"kaynak 2\", \"value\": \"EFaR 2023 results: LFW accuracy (%), IJ…\", \"evidence_ids\": [\"e-978e2efa-2447-5ec9-8c68-bb676ebcefcc\"]}]}], \"contradictions\": [], \"unknowns\": [\"İki modeli aynı cihazda ölçen bir gecikme kaydı yok.\"]}",
+      "input_tokens": 832,
+      "output_tokens": 314,
+      "cached_input_tokens": 0
+    },
+    {
+      "key": "1abe4ad18f40be4710ea7da7",
+      "role": "writer",
+      "model": "claude-sonnet-5-5",
+      "prompt_preview": "Soru: Compare EdgeFace and GhostFaceNets for mobile face verification. Report LFW and IJB-C results with the benchmark conditions, compare parameters and FLOPs, and check whether the sources support a",
+      "text": "## Özet\nKaynaklar EdgeFace ve GhostFaceNets için LFW ve IJB-C (TAR@FAR=1e-4) sonuçlarını, parametre ve FLOPs değerlerini raporluyor [1] [2] [3].\n\n## Bulgular\n- **EdgeFace journal article:** EFaR 2023 results: LFW accuracy (%), IJB-C TAR (%) at FAR 1e-4, MFLOPs, parameter count (millions). [1]\n- **VarGFaceNet preprint:** We employ variable group convolution to design our network which can support large scale face identification while reduce computational cost and parameters. [2]\n- **MobileFaceNets paper PDF:** MobileFaceNet (96 × 96): 18 ms on a Snapdragon 820 CPU using NCNN with four threads. Training dataset: CASIA-WebFace. [3]\n- **GhostFaceNets official repository:** GhostFaceNetV1-1.3-1 (A) trained on MS1MV3: LFW 99.73%, CFP-FP 96.83%, AgeDB-30 98%, IJB-B 93.12%, IJB-C 94.94%. [4]\n- **EFaR 2023 competition report PDF:** the submitted solutions are ranked based on a weighted score of the achieved verification accuracies on a diverse set of benchmarks [5]\n- **PocketNet preprint:** With 0.92M parameters, our smallest network PocketNetS-128 achieved very competitive results to recent SOTA compacted models that contain up to 4M parameters. [6]\n\n## Sınırlılıklar\nİki modeli aynı cihaz ve koşullarda ölçen bir gecikme kaydı kaynaklarda yer almıyor.\n",
+      "input_tokens": 1434,
+      "output_tokens": 315,
+      "cached_input_tokens": 0
+    }
+  ]
+}
