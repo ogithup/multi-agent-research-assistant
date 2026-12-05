@@ -14,6 +14,8 @@ x-backend-env: &backend-env
   LANGFUSE_HOST: http://langfuse:3000
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local}
   LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local}
+  # true: LLM/arama anahtarı olmadan sahte pipeline (UI / demo). .env'den gelir.
+  USE_FAKE_RUNNER: ${USE_FAKE_RUNNER:-false}
 
 x-backend-common: &backend-common
   build:
@@ -33,6 +35,13 @@ x-backend-common: &backend-common
     postgres: { condition: service_healthy }
     redis: { condition: service_healthy }
     minio-init: { condition: service_completed_successfully }
+
+# api ve worker, migration bitmeden başlamaz (temiz kurulumda tablolar tek komutla oluşur).
+x-backend-ready: &backend-ready
+  postgres: { condition: service_healthy }
+  redis: { condition: service_healthy }
+  minio-init: { condition: service_completed_successfully }
+  migrate: { condition: service_completed_successfully }
 
 services:
   postgres:
@@ -85,8 +94,15 @@ services:
       MC_HOST_local: http://${MINIO_ROOT_USER:-minio}:${MINIO_ROOT_PASSWORD:-minio-secret}@minio:9000
     command: ["mb", "--ignore-existing", "local/uploads", "local/exports"]
 
+  # Her `up`ta bir kez `alembic upgrade head` çalıştırıp çıkar (güncel şemada no-op).
+  migrate:
+    <<: *backend-common
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
   api:
     <<: *backend-common
+    depends_on: *backend-ready
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "app"]
     ports: ["${API_PORT:-8000}:8000"]
     healthcheck:
@@ -95,11 +111,10 @@ services:
       timeout: 3s
       retries: 30
 
-  # ARQ worker — Sprint 2'de (S2-MU-1) app/workers/worker.py gelince `profiles` satırını silin.
-  # O zamana kadar `make up-worker` ile elle açılır; MVP'de iş BackgroundTask ile çalışır.
+  # ARQ worker (S2-MU-1): API işleri kuyruğa atar, worker çalıştırır; varsayılan olarak açık.
   worker:
     <<: *backend-common
-    profiles: ["worker"]
+    depends_on: *backend-ready
     command: ["arq", "app.workers.worker.WorkerSettings", "--watch", "app"]
     environment:
       <<: *backend-env
@@ -112,6 +127,8 @@ services:
       target: dev
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+      # false: arayüz gerçek API'ye gider. Sadece mock'la UI geliştirirken .env'de true yapın.
+      NEXT_PUBLIC_ENABLE_MSW: ${NEXT_PUBLIC_ENABLE_MSW:-false}
       WATCHPACK_POLLING: "true"   # Windows/WSL bind mount'ta hot reload için
     ports: ["${WEB_PORT:-3000}:3000"]
     volumes:
