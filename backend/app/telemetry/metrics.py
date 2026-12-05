@@ -154,5 +154,17 @@ def render() -> tuple[bytes, str]:
     return generate_latest(REGISTRY), CONTENT_TYPE_LATEST
 
 
+_started_ports: set[int] = set()
+
+
 def start_worker_metrics_server(port: int = 9100) -> None:
+    """Start the metrics HTTP server once per process and port.
+
+    `arq --watch` re-runs the worker's startup hook inside the same process after a code
+    change; binding the port again would crash it with "Address already in use" and leave
+    the worker alive but idle.
+    """
+    if port in _started_ports:
+        return
     start_http_server(port, registry=REGISTRY)
+    _started_ports.add(port)
