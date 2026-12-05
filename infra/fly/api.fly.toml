@@ -1,0 +1,64 @@
+# Staging API + ARQ worker (aynı imaj, iki process grubu). Sahibi: Furkan (S2-FU-3).
+# Deploy: .github/workflows/deploy.yml (main'e merge → CI yeşil → otomatik).
+# Elle: flyctl deploy . --config infra/fly/api.fly.toml --dockerfile infra/docker/backend.Dockerfile --build-target prod
+# Uygulama adı Fly'da global tekil olmalı: farklıysa repo değişkeni FLY_API_APP ile verin.
+app = "mara-staging-api"
+primary_region = "fra"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"          # worker çalışan job'u checkpoint'leyip bıraksın (NFR-06)
+
+[build]
+  dockerfile = "../docker/backend.Dockerfile"
+  build-target = "prod"
+
+[deploy]
+  release_command = "/usr/local/bin/mara-release"   # alembic upgrade head (varsa)
+  strategy = "rolling"
+
+[env]
+  # Alanlar backend/app/core/config.py (Settings) ile birebir.
+  APP_ENV = "staging"
+  LOG_LEVEL = "INFO"
+  LOG_JSON = "true"
+  USE_FAKE_RUNNER = "false"         # true: LLM/arama anahtarı gerekmeyen sahte pipeline (UI demosu)
+  JOB_TIMEOUT_SECONDS = "600"
+  TELEMETRY_ENABLED = "true"
+  FEATURE_CRITIC = "false"
+  FEATURE_MEMORY = "false"
+  WORKER_METRICS_PORT = "9100"
+  # Gizli değerler (fly secrets): DATABASE_URL, REDIS_URL, ANTHROPIC_API_KEY, TAVILY_API_KEY,
+  # LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, CORS_ORIGINS, SENTRY_DSN
+  # Bütçe: job başına istekteki max_budget_usd (varsayılan 1 $, şema tavanı 5 $).
+
+[processes]
+  app = "uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=*"
+  worker = "/usr/local/bin/mara-worker"
+
+[http_service]
+  internal_port = 8000
+  processes = ["app"]
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1          # demo sırasında soğuk başlangıç olmasın
+  [http_service.concurrency]
+    type = "connections"            # SSE bağlantıları uzun ömürlü
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/v1/health"
+
+[[vm]]
+  processes = ["app"]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+[[vm]]
+  processes = ["worker"]
+  size = "shared-cpu-1x"
+  memory = "1gb"                    # PyMuPDF + paralel Searcher'lar
