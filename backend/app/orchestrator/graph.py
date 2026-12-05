@@ -101,14 +101,39 @@ async def _run_step(
     *,
     deadline: float,
     sub_question_id: str | None = None,
+    annotate: Callable[[Update], dict[str, Any]] | None = None,
 ) -> Update:
-    """Run one agent with a deadline, progress events and a trace span."""
+    """Run one agent with a deadline, progress events and a trace span.
+
+    ``annotate`` maps the step's update to extra agent_finished fields.
+    """
     async with (
-        agent_step_events(ctx, agent, sub_question_id=sub_question_id),
+        agent_step_events(ctx, agent, sub_question_id=sub_question_id) as extra,
         telemetry.agent_step(agent, metadata={"sub_question_id": sub_question_id}),
     ):
         async with asyncio.timeout(deadline):
-            return await call()
+            update = await call()
+        if annotate is not None:
+            extra.update(annotate(update))
+        return update
+
+
+def _plan_event_fields(update: Update) -> dict[str, Any]:
+    """Planner's agent_finished carries the plan so clients can render it."""
+    found = update.get("plan")
+    if found is None:
+        return {}
+    return {
+        "sub_questions": [
+            {
+                "id": sq.id,
+                "question": sq.text,
+                "queries": sq.queries,
+                "source_types": [t.value for t in sq.source_types],
+            }
+            for sq in found.sub_questions
+        ]
+    }
 
 
 def _failure(agent: str, exc: Exception, ref: str | None = None) -> AgentError:
@@ -180,6 +205,7 @@ def build_graph(
                 "planner",
                 lambda: get_agent("planner").run(state, ctx),
                 deadline=config.planner_timeout,
+                annotate=_plan_event_fields,
             )
         except BudgetExceededError:
             raise

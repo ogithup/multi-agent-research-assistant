@@ -97,6 +97,21 @@ async def test_pipeline_produces_plan_evidence_and_sourced_report() -> None:
     assert events[-1].type == "completed" and all("ts" in e.data for e in events)
 
 
+async def test_planner_finished_event_carries_the_plan() -> None:
+    events: list[AgentEvent] = []
+    final = await _run(_ctx(events))
+    finished = next(
+        e for e in events if e.type == "agent_finished" and e.data["agent"] == "planner"
+    )
+    planned = final["plan"].sub_questions
+    assert [q["id"] for q in finished.data["sub_questions"]] == [q.id for q in planned]
+    first = finished.data["sub_questions"][0]
+    assert first["question"] == planned[0].text and first["queries"] == planned[0].queries
+    assert first["source_types"] == [t.value for t in planned[0].source_types]
+    others = [e for e in events if e.type == "agent_finished" and e.data["agent"] != "planner"]
+    assert all("sub_questions" not in e.data for e in others)
+
+
 @pytest.mark.parametrize("limit", [4, 2])
 async def test_searchers_run_in_parallel_up_to_the_limit(limit: int) -> None:
     running = peak = 0
