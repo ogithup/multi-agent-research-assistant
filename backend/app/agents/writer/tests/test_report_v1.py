@@ -22,9 +22,10 @@ def make_state():
         "question": "EdgeFace vs GhostFaceNet", "params": {"lang": "tr"}, "plan": None,
         "analysis": analysis,
         "evidence": [SimpleNamespace(id="e1", source_id="s1"), SimpleNamespace(id="e2", source_id="s2")],
-        "sources": [SimpleNamespace(id="s1", title="EdgeFace paper", url="https://arxiv.org/abs/1", doi=None),
-                    SimpleNamespace(id="s2", title="Ghost paper", url=None, doi="10.1/abc")],
-        "errors": [SimpleNamespace(agent="reader", url="https://paywall.example", message="403")],
+        "sources": [SimpleNamespace(id="s1", title="EdgeFace paper", url="https://arxiv.org/abs/1", doi=None, accessible=True),
+                    SimpleNamespace(id="s2", title="Ghost paper", url=None, doi="10.1/abc", accessible=True),
+                    SimpleNamespace(id="s3", title="Closed", url="https://paywall.example", doi=None, accessible=False)],
+        "errors": [],
     }
 
 
@@ -33,7 +34,7 @@ class Ctx:
         self.events = []
         self.llm = self
 
-    async def complete(self, role, system, user, **kw):
+    async def complete(self, role, system, prompt, **kw):
         return "Özet metni [1] ve uydurma [9]."
 
     async def emit(self, name, data):
@@ -64,4 +65,7 @@ async def test_full_report_sections_and_streaming():
     assert "https://paywall.example" in md       # erişilemeyen kaynak listelendi
     assert "https://doi.org/10.1/abc" in md      # DOI linki üretildi
     assert [n for n, _ in ctx.events] == ["report_delta"] * 9
+    assert res["report"].inaccessible_sources == ["https://paywall.example"]
+    assert [c.n for c in res["report"].citations] == [1, 2]
+    assert res["report"].partial is False
     assert ctx.events[0][1]["markdown"].startswith("# EdgeFace")
