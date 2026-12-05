@@ -13,7 +13,8 @@ from pathlib import Path
 from typing import Any
 
 from app.agents.base import AgentContext
-from app.orchestrator.contracts import Report  # KONTROL ET: isim/alanlar contracts.py ile aynı mı?
+from app.agents.writer.citations import is_valid_source_link
+from app.orchestrator.contracts import Citation, Report
 from app.orchestrator.state import ResearchState
 
 log = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ class CitationMap:
         nums: set[int] = set()
         for eid in evidence_ids:
             sid = self.evidence_to_source.get(eid)
-            if sid is None:
+            if sid is None or sid not in self.sources:  # erişilemeyen/geçersiz linkli kaynak atıf almaz
                 continue
             if sid not in self.source_numbers:
                 self.source_numbers[sid] = len(self.source_numbers) + 1
@@ -70,7 +71,9 @@ def build_citation_map(state: ResearchState) -> CitationMap:
     for e in state.get("evidence", []):
         cmap.evidence_to_source[str(_get(e, "id"))] = str(_get(e, "source_id"))
     for s in state.get("sources", []):
-        cmap.sources[str(_get(s, "id"))] = s
+        usable = _get(s, "accessible", True) and is_valid_source_link(_get(s, "url") or _get(s, "doi"))
+        if usable:
+            cmap.sources[str(_get(s, "id"))] = s
     return cmap
 
 
@@ -134,8 +137,11 @@ def render_unknowns_and_conflicts(analysis: Any, cmap: CitationMap, t: dict) -> 
 
 
 def unreachable_items(state: ResearchState) -> list[str]:
-    """Reader'ın erişemediği kaynaklar (FR-08). Hata kayıtlarından url/mesaj toplar."""
+    """Erişilemeyen kaynaklar (FR-08): accessible=False olan kaynaklar + reader hata kayıtları."""
     items = []
+    for s in state.get("sources", []):
+        if not _get(s, "accessible", True):
+            items.append(str(_get(s, "url") or _get(s, "doi") or _get(s, "id")))
     for err in state.get("errors", []):
         if _get(err, "agent") not in ("reader", "searcher"):
             continue
@@ -174,8 +180,7 @@ def render_method(state: ResearchState, cmap: CitationMap, lang: str) -> str:
 # ---------- LLM'in yazdığı bölümler ----------
 async def _llm_text(ctx: AgentContext, system_file: str, user: str) -> str:
     system = (PROMPT_DIR / system_file).read_text(encoding="utf-8")
-    # KONTROL ET: gateway'in gerçek imzası (llm/gateway.py). Sadece bu çağrıyı uyarla.
-    res = await ctx.llm.complete(role="writer", system=system, user=user)
+    res = await ctx.llm.complete(role="writer", system=system, prompt=user)
     return str(getattr(res, "text", res)).strip()
 
 
@@ -184,14 +189,24 @@ async def _emit_delta(ctx: AgentContext, markdown: str) -> None:
     emit = getattr(ctx, "emit", None)
     if emit is None:
         return
-    res = emit("report_delta", {"markdown": markdown})  # KONTROL ET: orchestrator/events.py imzası
+    res = emit("report_delta", {"markdown": markdown})  # KONTROL ET: orchestrator/events.py imzası (Oğuz S2-OG-1)
     if inspect.isawaitable(res):
         await res
 
 
-def to_report(markdown: str, summary: str) -> Report:
-    """TEK UYARLAMA NOKTASI: contracts.py'deki Report alanları farklıysa sadece burayı düzelt."""
-    return Report.model_validate({"markdown": markdown, "summary": summary})
+def to_report(markdown: str, summary: str, cmap: CitationMap, state: ResearchState) -> Report:
+    citations = [
+        Citation(n=n, source_id=sid)
+        for sid, n in sorted(cmap.source_numbers.items(), key=lambda kv: kv[1])
+    ]
+    inaccessible = [str(_get(s, "url") or _get(s, "id")) for s in state.get("sources", []) if not _get(s, "accessible", True)]
+    return Report(
+        markdown=markdown,
+        summary=summary,
+        citations=citations,
+        inaccessible_sources=inaccessible,
+        partial=not citations,
+    )
 
 
 async def run_v1(state: ResearchState, ctx: AgentContext) -> dict:
@@ -245,4 +260,4 @@ async def run_v1(state: ResearchState, ctx: AgentContext) -> dict:
     # Kaynakça en sonda: numaralar tüm bölümler yazıldıktan sonra kesinleşir
     await push(f"## {t['refs']}\n{render_references(cmap)}")
 
-    return {"report": to_report("\n\n".join(sections) + "\n", summary)}
+    return {"report": to_report("\n\n".join(sections) + "\n", summary, cmap, state)}
