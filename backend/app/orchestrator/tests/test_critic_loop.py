@@ -200,4 +200,5 @@ async def test_resume_keeps_the_finished_reviews(
         await run_research(job, ctx, config=ON, checkpointer=saver)
     final = await run_research(job, ctx, config=ON, checkpointer=saver)
     assert pipeline["ran"].count("critic") == 2 == final["critic_rounds"]
-    assert final["report"].markdown == "approve"
+    report = final["report"]
+    assert report is not None and report.markdown == "approve"
