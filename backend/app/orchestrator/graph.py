@@ -1,4 +1,4 @@
-"""Graph v2: Planner -> Send x N Searchers -> Reader -> Analyst -> (Critic) -> Writer.
+"""Graph v2: Planner -> (approval) -> Send x N Searchers -> Reader -> Analyst -> (Critic) -> Writer.
 
 Agents are resolved from the registry at runtime, never imported. One weak step
 must not sink the job:
@@ -19,6 +19,11 @@ Critic loop (S3-OG-1, FR-11): only with FEATURE_CRITIC=true and a registered
 
 At most params.max_critic_rounds reviews run; the last correction goes straight
 to the writer. Every review is sent to the client as a `critique` event.
+
+Plan approval (S3-OG-3, FR-03): with FEATURE_PLAN_APPROVAL=true and
+params.approve_plan, the graph pauses after planning and run_research raises
+PlanApprovalRequiredError. Running the same job again with `approved_plan`
+continues from there. Needs a checkpointer.
 
 Budget (S3-OG-2, see budget.py): from 90 % the Critic is skipped; once it is spent
 no step calls the model again and the job completes with a partial report.
@@ -42,7 +47,7 @@ from typing import Any, TypedDict, cast
 
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send
+from langgraph.types import Command, Send, interrupt
 
 from app import telemetry
 from app.agents.base import AgentContext
@@ -103,6 +108,8 @@ class GraphConfig:
     writer_timeout: float = 180
     cancel_poll_s: float = 1.0
     critic_enabled: bool = field(default_factory=lambda: _env_flag("FEATURE_CRITIC"))
+    # Off until the API can show a paused job and accept the approval (S3-MU-3).
+    plan_approval_enabled: bool = field(default_factory=lambda: _env_flag("FEATURE_PLAN_APPROVAL"))
 
 
 class JobCancelledError(Exception):
@@ -110,6 +117,14 @@ class JobCancelledError(Exception):
 
     def __init__(self, state: ResearchState) -> None:
         super().__init__("job cancelled")
+        self.state = state
+
+
+class PlanApprovalRequiredError(Exception):
+    """The job is paused; `state["plan"]` is what the user has to approve."""
+
+    def __init__(self, state: ResearchState) -> None:
+        super().__init__("waiting for plan approval")
         self.state = state
 
 
@@ -180,6 +195,14 @@ def _cost(ctx: AgentContext) -> Update:
     # Only sequential nodes may write cost: parallel writes to one key are rejected.
     ledger = getattr(ctx.llm, "ledger", None)
     return {"cost": ledger} if ledger is not None else {}
+
+
+def _renumbered(research_plan: ResearchPlan) -> ResearchPlan:
+    """A user-edited plan may repeat or skip ids; searches and evidence need unique ones."""
+    sub_questions = [
+        sq.model_copy(update={"id": f"q{i}"}) for i, sq in enumerate(research_plan.sub_questions, 1)
+    ]
+    return research_plan.model_copy(update={"sub_questions": sub_questions})
 
 
 def _followups(critique: Critique, question: str) -> list[SubQuestion]:
@@ -281,6 +304,18 @@ def build_graph(
                 "errors": [_failure("planner", exc)],
             }
         return {**update, **_cost(ctx)}
+
+    async def approval(state: ResearchState) -> Update:
+        if not (config.plan_approval_enabled and state["params"].approve_plan):
+            return {}
+        await checkpoint_cancel()
+        if checkpointer is None:  # a pause could never be resumed
+            raise RuntimeError("plan approval needs a checkpointer")
+        research_plan = state["plan"]
+        assert research_plan is not None
+        # Pauses here on the first run; returns the approved plan when resumed.
+        approved = interrupt({"plan": research_plan.model_dump(mode="json")})
+        return {"plan": _renumbered(ResearchPlan.model_validate(approved))}
 
     def send_searches(state: ResearchState, sub_questions: list[SubQuestion]) -> list[Send]:
         return [
@@ -403,13 +438,15 @@ def build_graph(
 
     graph: StateGraph[ResearchState] = StateGraph(ResearchState)
     graph.add_node("planner", plan)
+    graph.add_node("approval", approval)
     graph.add_node("search", search, input_schema=_SearchTask)
     graph.add_node("read", read)
     graph.add_node("analyze", analyze)
     graph.add_node("critic", review)
     graph.add_node("write", write)
     graph.add_edge(START, "planner")
-    graph.add_conditional_edges("planner", fan_out, ["search"])
+    graph.add_edge("planner", "approval")
+    graph.add_conditional_edges("approval", fan_out, ["search"])
     graph.add_edge("search", "read")
     graph.add_edge("read", "analyze")
     graph.add_conditional_edges("analyze", review_or_write, ["critic", "write"])
@@ -422,12 +459,17 @@ _APPENDED = ("candidates", "evidence", "errors")  # keys with an operator.add re
 
 
 async def _execute(
-    graph: Any, job_id: str, ctx: AgentContext, state: ResearchState, partial: dict[str, Any]
+    graph: Any,
+    job_id: str,
+    ctx: AgentContext,
+    state: ResearchState,
+    partial: dict[str, Any],
+    approved_plan: ResearchPlan | None,
 ) -> ResearchState:
     """Run or resume the graph, copying each finished node's update into `partial`."""
     # Each critic round adds up to four steps; the library default is too low for five.
     config = {"configurable": {"thread_id": job_id}, "recursion_limit": 50}
-    graph_input: ResearchState | None = state
+    graph_input: ResearchState | Command[Any] | None = state
     options: dict[str, Any] = {}
     if graph.checkpointer is not None:
         options["durability"] = "sync"  # saved before the next step starts
@@ -437,14 +479,20 @@ async def _execute(
             if not saved.next:
                 return cast(ResearchState, saved.values)  # already finished
             graph_input = None  # continue where the last run stopped
+            if approved_plan is not None and saved.next == ("approval",):
+                graph_input = Command(resume=approved_plan.model_dump(mode="json"))
             # Keep what was already spent, so the job budget still holds.
             if hasattr(ctx.llm, "ledger"):
                 ctx.llm.ledger = saved.values["cost"]
 
     final = state
+    paused = False
     async for mode, chunk in graph.astream(
         graph_input, config, stream_mode=["updates", "values"], **options
     ):
+        if "__interrupt__" in chunk:
+            paused = True
+            continue
         if mode == "values":
             final = chunk
             partial.update(chunk)
@@ -452,6 +500,8 @@ async def _execute(
         for update in chunk.values():
             for key, value in (update or {}).items():
                 partial[key] = partial[key] + value if key in _APPENDED else value
+    if paused:
+        raise PlanApprovalRequiredError(cast(ResearchState, partial))
     return final
 
 
@@ -467,8 +517,12 @@ async def run_research(
     config: GraphConfig | None = None,
     cancel: CancelSignal | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
+    approved_plan: ResearchPlan | None = None,
 ) -> ResearchState:
-    """Entry point used by the API/worker: run a job to completion and return the final state."""
+    """Entry point used by the API/worker: run a job to completion and return the final state.
+
+    Raises PlanApprovalRequiredError when the job pauses for approval (FR-03).
+    """
     config = config or GraphConfig()
     state = initial_state(
         job_id=job.job_id, user_id=job.user_id, question=job.question, params=job.params
@@ -479,7 +533,7 @@ async def run_research(
         return cancel is not None and await cancel.is_cancelled(job.job_id)
 
     graph = build_graph(ctx, config, is_cancelled=is_cancelled, checkpointer=checkpointer)
-    work = asyncio.create_task(_execute(graph, job.job_id, ctx, state, partial))
+    work = asyncio.create_task(_execute(graph, job.job_id, ctx, state, partial, approved_plan))
     watcher = asyncio.create_task(_watch(is_cancelled, config.cancel_poll_s))
     try:
         await asyncio.wait({work, watcher}, return_when=asyncio.FIRST_COMPLETED)
@@ -493,6 +547,8 @@ async def run_research(
         partial.update(_cost(ctx))
         await emit(ctx, "failed", error_code="CANCELLED")
         raise JobCancelledError(cast(ResearchState, partial)) from None
+    except PlanApprovalRequiredError:
+        raise  # not a failure: no terminal event
     except Exception as exc:
         await emit(ctx, "failed", error_code=type(exc).__name__, message=str(exc))
         raise
