@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -91,10 +92,26 @@ class LiteLLMProvider:
         )
 
 
-def load_config(path: Path | None = None) -> dict[str, Any]:
+def load_config(path: Path | None = None, *, profile: str | None = None) -> dict[str, Any]:
+    """Read models.yaml; a profile (argument or LLM_PROFILE) overrides its role mapping."""
     with (path or DEFAULT_CONFIG).open(encoding="utf-8") as fh:
         data: dict[str, Any] = yaml.safe_load(fh)
+    profile = profile or os.getenv("LLM_PROFILE", "").strip()
+    if profile:
+        profiles = data.get("profiles", {})
+        if profile not in profiles:
+            # A typo must not silently run (and bill) the expensive default models.
+            raise ValueError(f"unknown LLM profile '{profile}' (known: {', '.join(profiles)})")
+        data["roles"] = {**data["roles"], **profiles[profile]}
     return data
+
+
+def _capped(budget_usd: float | None) -> float | None:
+    """LLM_MAX_BUDGET_USD limits every job on this machine, whatever the request asked for."""
+    cap = os.getenv("LLM_MAX_BUDGET_USD", "").strip()
+    if not cap:
+        return budget_usd
+    return float(cap) if budget_usd is None else min(budget_usd, float(cap))
 
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
@@ -118,7 +135,7 @@ class LLMGateway:
     ) -> None:
         self.provider = provider
         self.config = config or load_config()
-        self.budget_usd = budget_usd
+        self.budget_usd = _capped(budget_usd)
         self.ledger = CostLedger()
         self._on_cost = on_cost
         self._sleep = sleep

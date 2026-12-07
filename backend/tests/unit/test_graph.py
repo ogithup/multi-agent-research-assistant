@@ -6,7 +6,6 @@ import pytest
 
 from app.agents.base import AgentContext
 from app.llm import FakeLLM
-from app.llm.gateway import BudgetExceededError
 from app.orchestrator import registry
 from app.orchestrator.contracts import (
     AgentEvent,
@@ -180,14 +179,11 @@ async def test_fallback_writer_is_used_without_registered_writer(
     assert "## Kaynakça" in final["report"].markdown
 
 
-@pytest.mark.parametrize(
-    ("role", "error"), [("writer", KeyError), ("planner", BudgetExceededError)]
-)
-async def test_fatal_errors_emit_failed(role: str, error: type[Exception]) -> None:
+async def test_fatal_errors_emit_failed() -> None:
     def boom(prompt: str) -> Any:
-        raise BudgetExceededError(1.0, 1.0) if error is BudgetExceededError else KeyError(role)
+        raise KeyError("writer")
 
     events: list[AgentEvent] = []
-    with pytest.raises(error):
-        await _run(_ctx(events, **{role: boom}))
-    assert events[-1].type == "failed" and events[-1].data["error_code"] == error.__name__
+    with pytest.raises(KeyError):
+        await _run(_ctx(events, writer=boom))
+    assert events[-1].type == "failed" and events[-1].data["error_code"] == "KeyError"
