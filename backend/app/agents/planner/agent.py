@@ -14,6 +14,11 @@ from app.orchestrator.registry import register_agent
 from app.orchestrator.state import ResearchState
 
 PROMPT_PATH = Path(__file__).parent / "prompts" / "system.md"
+MEMORY_PROMPT_PATH = PROMPT_PATH.with_name("memory.md")
+# ctx.settings key filled by the research memory (FR-19): [{"question": ..., "summary": ...}]
+MEMORY_KEY = "related_reports"
+MAX_MEMORIES = 3
+MAX_MEMORY_CHARS = 600
 MIN_SUB_QUESTIONS = 3
 MAX_SUB_QUESTIONS = 8
 MAX_QUERIES = 3
@@ -41,6 +46,21 @@ def _clean(values: list[str]) -> list[str]:
         if text:
             unique.setdefault(text.casefold(), text)
     return list(unique.values())
+
+
+def _memories(related: Any) -> list[dict[str, str]]:
+    """The most similar previous reports, trimmed; malformed entries are ignored."""
+    found = []
+    for item in related if isinstance(related, list) else []:
+        if not isinstance(item, dict):
+            continue
+        entry = {
+            key: " ".join(str(item.get(key) or "").split())[:MAX_MEMORY_CHARS]
+            for key in ("question", "summary")
+        }
+        if any(entry.values()):
+            found.append(entry)
+    return found[:MAX_MEMORIES]
 
 
 def _build_plan(draft: _PlanDraft, allowed: list[SourceType], limit: int) -> ResearchPlan:
@@ -75,18 +95,21 @@ class PlannerAgent:
         params = state["params"]
         low, high = _RANGE[params.depth]
         allowed: list[SourceType] = [s for s in params.source_types if s != SourceType.UPLOAD]
+        system = PROMPT_PATH.read_text(encoding="utf-8")
+        request: dict[str, Any] = {
+            "question": state["question"],
+            "report_language": params.lang,
+            "sub_question_count": f"{low}-{high}",
+            "allowed_source_types": [s.value for s in allowed],
+        }
+        if memories := _memories(ctx.settings.get(MEMORY_KEY)):
+            # Added only when there is history, so runs without memory are unchanged.
+            system = f"{system}\n{MEMORY_PROMPT_PATH.read_text(encoding='utf-8')}"
+            request["previous_research"] = memories
         draft = await ctx.llm.complete(
             role=self.name,
-            system=PROMPT_PATH.read_text(encoding="utf-8"),
-            prompt=json.dumps(
-                {
-                    "question": state["question"],
-                    "report_language": params.lang,
-                    "sub_question_count": f"{low}-{high}",
-                    "allowed_source_types": [s.value for s in allowed],
-                },
-                ensure_ascii=False,
-            ),
+            system=system,
+            prompt=json.dumps(request, ensure_ascii=False),
             schema=_PlanDraft,
             cache_system=True,
         )

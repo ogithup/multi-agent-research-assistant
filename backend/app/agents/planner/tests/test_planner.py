@@ -66,3 +66,24 @@ async def test_too_few_sub_questions_is_rejected() -> None:
         await _plan([_question("only"), _question("two")])
     with pytest.raises(ValueError, match="fewer than 3"):
         await _plan([_question("same"), _question("SAME"), _question("same ")])
+
+
+async def test_previous_research_is_passed_as_trimmed_data() -> None:
+    llm = FakeLLM({"planner": {"sub_questions": [_question(f"konu {i}") for i in range(3)]}})
+    related = [
+        {"question": "eski soru", "summary": "uzun  özet " * 200},
+        "bozuk kayıt",
+        {"question": "", "summary": None},
+        *({"question": f"soru {i}", "summary": "s"} for i in range(5)),
+    ]
+    ctx = AgentContext(llm=llm, settings={"related_reports": related})
+    await get_agent("planner").run(initial_state(job_id="j", user_id="u", question=QUESTION), ctx)
+    sent = json.loads(llm.calls[0]["prompt"])["previous_research"]
+    assert [m["question"] for m in sent] == ["eski soru", "soru 0", "soru 1"]
+    assert len(sent[0]["summary"]) == 600
+    assert "previous_research" in llm.calls[0]["system"]
+
+
+async def test_no_memory_leaves_the_request_unchanged() -> None:
+    _, llm = await _plan([_question(f"konu {i}") for i in range(3)])
+    assert "previous_research" not in llm.calls[0]["prompt"] + llm.calls[0]["system"]
