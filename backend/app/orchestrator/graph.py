@@ -20,7 +20,8 @@ Critic loop (S3-OG-1, FR-11): only with FEATURE_CRITIC=true and a registered
 At most params.max_critic_rounds reviews run; the last correction goes straight
 to the writer. Every review is sent to the client as a `critique` event.
 
-An exceeded budget always propagates (partial reports arrive with S3-OG-2).
+Budget (S3-OG-2, see budget.py): from 90 % the Critic is skipped; once it is spent
+no step calls the model again and the job completes with a partial report.
 
 Cancellation (FR-16): the flag is checked before every node and polled while one
 runs; run_research then raises JobCancelledError carrying the partial state.
@@ -45,7 +46,12 @@ from langgraph.types import Send
 
 from app import telemetry
 from app.agents.base import AgentContext
-from app.llm.gateway import BudgetExceededError
+from app.orchestrator.budget import (
+    SKIP_CRITIC_AT,
+    BudgetSoftLLM,
+    partial_report,
+    spent_fraction,
+)
 from app.orchestrator.contracts import (
     AgentError,
     AgentEvent,
@@ -267,8 +273,6 @@ def build_graph(
                 deadline=config.planner_timeout,
                 annotate=_plan_event_fields,
             )
-        except BudgetExceededError:
-            raise
         except Exception as exc:
             question = state["question"]
             fallback = SubQuestion(id="q1", text=question, queries=[question])
@@ -302,38 +306,38 @@ def build_graph(
         searcher = cast(Any, get_agent("searcher"))
         async with search_slots:
             await checkpoint_cancel()
+            soft = replace(ctx, llm=BudgetSoftLLM(ctx.llm))
             try:
                 return await _run_step(
                     ctx,
                     "searcher",
                     lambda: searcher.run_sub_question(
-                        sub_question, cast(ResearchState, state), ctx
+                        sub_question, cast(ResearchState, state), soft
                     ),
                     deadline=config.searcher_timeout,
                     sub_question_id=sub_question.id,
                 )
-            except BudgetExceededError:
-                raise
             except Exception as exc:
                 return {"errors": [_failure("searcher", exc, sub_question.id)]}
 
-    async def optional(agent: str, state: ResearchState, deadline: float) -> Update:
+    async def optional(
+        agent: str, state: ResearchState, deadline: float, agent_ctx: AgentContext = ctx
+    ) -> Update:
         await checkpoint_cancel()
         try:
             update = await _run_step(
-                ctx, agent, lambda: get_agent(agent).run(state, ctx), deadline=deadline
+                ctx, agent, lambda: get_agent(agent).run(state, agent_ctx), deadline=deadline
             )
-        except BudgetExceededError:
-            raise
         except Exception as exc:
             update = {"errors": [_failure(agent, exc)]}
         return {**update, **_cost(ctx)}
 
     async def read(state: ResearchState) -> Update:
-        return await optional("reader", _with_followups(state), config.reader_timeout)
+        soft = replace(ctx, llm=BudgetSoftLLM(ctx.llm))
+        return await optional("reader", _with_followups(state), config.reader_timeout, soft)
 
     async def analyze(state: ResearchState) -> Update:
-        if not has_agent("analyst"):
+        if not has_agent("analyst") or spent_fraction(ctx.llm) >= 1:
             return {}
         return await optional("analyst", state, config.analyst_timeout)
 
@@ -341,6 +345,7 @@ def build_graph(
         wanted = (
             config.critic_enabled
             and state["critic_rounds"] < state["params"].max_critic_rounds
+            and spent_fraction(ctx.llm) < SKIP_CRITIC_AT
             and has_agent("critic")
         )
         return "critic" if wanted else "write"
@@ -363,7 +368,11 @@ def build_graph(
 
     def after_critic(state: ResearchState) -> str | list[Send]:
         critique = state["critique"]
-        if critique is None or critique.verdict == CritiqueVerdict.APPROVE:
+        if (
+            critique is None
+            or critique.verdict == CritiqueVerdict.APPROVE
+            or spent_fraction(ctx.llm) >= SKIP_CRITIC_AT  # no money left for a correction
+        ):
             return "write"
         if critique.verdict == CritiqueVerdict.REANALYZE:
             return "analyze"
@@ -373,12 +382,23 @@ def build_graph(
     async def write(state: ResearchState) -> Update:
         await checkpoint_cancel()
 
+        llm = BudgetSoftLLM(ctx.llm)
+        soft = replace(ctx, llm=llm)
+
         def call() -> Awaitable[Update]:
             if has_agent("writer"):
-                return get_agent("writer").run(state, ctx)
-            return _fallback_write(state, ctx)
+                return get_agent("writer").run(state, soft)
+            return _fallback_write(state, soft)
 
-        update = await _run_step(ctx, "writer", call, deadline=config.writer_timeout)
+        try:
+            update = await _run_step(ctx, "writer", call, deadline=config.writer_timeout)
+        except Exception:
+            if not llm.exhausted:
+                raise
+            update = {"report": partial_report(state)}
+        else:
+            if llm.exhausted:  # the writer managed without the model
+                update = {**update, "report": update["report"].model_copy(update={"partial": True})}
         return {**update, **_cost(ctx)}
 
     graph: StateGraph[ResearchState] = StateGraph(ResearchState)

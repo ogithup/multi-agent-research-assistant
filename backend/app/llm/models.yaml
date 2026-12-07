@@ -7,6 +7,16 @@ roles:
   analyst:  { model: claude-sonnet-5-5, fallback: claude-opus-5-5 }
   critic:   { model: claude-sonnet-5-5, fallback: claude-opus-5-5 }
   writer:   { model: claude-sonnet-5-5, fallback: claude-opus-5-5 }
+# LLM_PROFILE=<name> replaces the roles above; LLM_MAX_BUDGET_USD=<usd> caps each job.
+profiles:
+  # Cheap end-to-end test runs: every role on the smallest model, no pricier fallback.
+  haiku:
+    planner:  { model: claude-haiku-5-5 }
+    searcher: { model: claude-haiku-5-5 }
+    reader:   { model: claude-haiku-5-5 }
+    analyst:  { model: claude-haiku-5-5 }
+    critic:   { model: claude-haiku-5-5 }
+    writer:   { model: claude-haiku-5-5 }
 retry:
   max_attempts: 3
   base_delay_s: 0.5
