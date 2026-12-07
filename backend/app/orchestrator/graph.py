@@ -1,4 +1,4 @@
-"""Graph v1 (S2-OG-4): Planner -> Send x N Searchers -> Reader -> Analyst -> Writer.
+"""Graph v2: Planner -> Send x N Searchers -> Reader -> Analyst -> (Critic) -> Writer.
 
 Agents are resolved from the registry at runtime, never imported. One weak step
 must not sink the job:
@@ -7,7 +7,18 @@ must not sink the job:
   searcher  fails -> that sub-question yields no candidates, the others continue
   reader    fails -> the writer reports that no source could be read
   analyst   fails or is not registered yet -> the writer works from the evidence
+  critic    fails -> the writer works with what exists
   writer    fails -> the job fails
+
+Critic loop (S3-OG-1, FR-11): only with FEATURE_CRITIC=true and a registered
+"critic" agent. Each review picks the next step:
+
+  approve        -> writer
+  need_evidence  -> search the follow-up queries, then Reader and Analyst again
+  reanalyze      -> Analyst again
+
+At most params.max_critic_rounds reviews run; the last correction goes straight
+to the writer. Every review is sent to the client as a `critique` event.
 
 An exceeded budget always propagates (partial reports arrive with S3-OG-2).
 
@@ -22,6 +33,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
@@ -38,6 +50,8 @@ from app.orchestrator.contracts import (
     AgentError,
     AgentEvent,
     Citation,
+    Critique,
+    CritiqueVerdict,
     Report,
     ResearchParams,
     ResearchPlan,
@@ -48,6 +62,19 @@ from app.orchestrator.registry import get_agent, has_agent
 from app.orchestrator.state import ResearchState, initial_state
 
 logger = logging.getLogger(__name__)
+
+# Verdict names in the public SSE contract (docs section 8.3).
+_SSE_VERDICTS = {
+    CritiqueVerdict.APPROVE: "approved",
+    CritiqueVerdict.NEED_EVIDENCE: "needs_more_evidence",
+    CritiqueVerdict.REANALYZE: "needs_reanalysis",
+}
+_QUERIES_PER_FOLLOWUP = 3  # the searcher runs at most this many queries per sub-question
+_MAX_FOLLOWUPS = 2  # parallel follow-up searches per review (cost bound)
+
+
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 @dataclass
@@ -66,8 +93,10 @@ class GraphConfig:
     searcher_timeout: float = 120
     reader_timeout: float = 180
     analyst_timeout: float = 180
+    critic_timeout: float = 180
     writer_timeout: float = 180
     cancel_poll_s: float = 1.0
+    critic_enabled: bool = field(default_factory=lambda: _env_flag("FEATURE_CRITIC"))
 
 
 class JobCancelledError(Exception):
@@ -147,6 +176,37 @@ def _cost(ctx: AgentContext) -> Update:
     return {"cost": ledger} if ledger is not None else {}
 
 
+def _followups(critique: Critique, question: str) -> list[SubQuestion]:
+    """Turn a need_evidence review into targeted sub-questions (none if it names nothing)."""
+    queries = [q for q in critique.followup_queries if q.strip()] or [
+        g for g in critique.gaps if g.strip()
+    ]
+    queries = queries[: _QUERIES_PER_FOLLOWUP * _MAX_FOLLOWUPS]
+    text = "; ".join(critique.gaps) or question
+    return [
+        SubQuestion(
+            id=f"followup-{critique.round}-{i}",
+            text=text,
+            queries=queries[start : start + _QUERIES_PER_FOLLOWUP],
+        )
+        for i, start in enumerate(range(0, len(queries), _QUERIES_PER_FOLLOWUP), 1)
+    ]
+
+
+def _with_followups(state: ResearchState) -> ResearchState:
+    """Let the Reader see the follow-up sub-questions without changing the stored plan."""
+    critique, research_plan = state["critique"], state["plan"]
+    if (
+        critique is None
+        or research_plan is None
+        or critique.verdict != CritiqueVerdict.NEED_EVIDENCE
+    ):
+        return state
+    extended = [*research_plan.sub_questions, *_followups(critique, state["question"])]
+    view = research_plan.model_copy(update={"sub_questions": extended})
+    return {**state, "plan": view}
+
+
 async def _fallback_write(state: ResearchState, ctx: AgentContext) -> Update:
     """Minimal writer used if no "writer" agent is registered."""
     usable = [s for s in state["sources"] if s.accessible]
@@ -218,9 +278,7 @@ def build_graph(
             }
         return {**update, **_cost(ctx)}
 
-    def fan_out(state: ResearchState) -> list[Send]:
-        research_plan = state["plan"]
-        assert research_plan is not None
+    def send_searches(state: ResearchState, sub_questions: list[SubQuestion]) -> list[Send]:
         return [
             Send(
                 "search",
@@ -228,11 +286,16 @@ def build_graph(
                     sub_question=sub_question,
                     question=state["question"],
                     params=state["params"],
-                    plan=research_plan,
+                    plan=state["plan"],
                 ),
             )
-            for sub_question in research_plan.sub_questions
+            for sub_question in sub_questions
         ]
+
+    def fan_out(state: ResearchState) -> list[Send]:
+        research_plan = state["plan"]
+        assert research_plan is not None
+        return send_searches(state, research_plan.sub_questions)
 
     async def search(state: _SearchTask) -> Update:
         sub_question = state["sub_question"]
@@ -267,12 +330,45 @@ def build_graph(
         return {**update, **_cost(ctx)}
 
     async def read(state: ResearchState) -> Update:
-        return await optional("reader", state, config.reader_timeout)
+        return await optional("reader", _with_followups(state), config.reader_timeout)
 
     async def analyze(state: ResearchState) -> Update:
         if not has_agent("analyst"):
             return {}
         return await optional("analyst", state, config.analyst_timeout)
+
+    def review_or_write(state: ResearchState) -> str:
+        wanted = (
+            config.critic_enabled
+            and state["critic_rounds"] < state["params"].max_critic_rounds
+            and has_agent("critic")
+        )
+        return "critic" if wanted else "write"
+
+    async def review(state: ResearchState) -> Update:
+        round_ = state["critic_rounds"] + 1
+        update = await optional("critic", state, config.critic_timeout)
+        critique: Critique | None = update.get("critique")
+        if critique is not None:
+            critique = critique.model_copy(update={"round": round_})
+            await emit(
+                ctx,
+                "critique",
+                round=round_,
+                verdict=_SSE_VERDICTS[critique.verdict],
+                gaps=critique.gaps,
+            )
+        # A failed review must not leave the previous verdict in charge of routing.
+        return {**update, "critique": critique, "critic_rounds": round_}
+
+    def after_critic(state: ResearchState) -> str | list[Send]:
+        critique = state["critique"]
+        if critique is None or critique.verdict == CritiqueVerdict.APPROVE:
+            return "write"
+        if critique.verdict == CritiqueVerdict.REANALYZE:
+            return "analyze"
+        followups = _followups(critique, state["question"])
+        return send_searches(state, followups) if followups else "write"
 
     async def write(state: ResearchState) -> Update:
         await checkpoint_cancel()
@@ -290,12 +386,14 @@ def build_graph(
     graph.add_node("search", search, input_schema=_SearchTask)
     graph.add_node("read", read)
     graph.add_node("analyze", analyze)
+    graph.add_node("critic", review)
     graph.add_node("write", write)
     graph.add_edge(START, "planner")
     graph.add_conditional_edges("planner", fan_out, ["search"])
     graph.add_edge("search", "read")
     graph.add_edge("read", "analyze")
-    graph.add_edge("analyze", "write")
+    graph.add_conditional_edges("analyze", review_or_write, ["critic", "write"])
+    graph.add_conditional_edges("critic", after_critic, ["search", "analyze", "write"])
     graph.add_edge("write", END)
     return graph.compile(checkpointer=checkpointer)
 
@@ -307,7 +405,8 @@ async def _execute(
     graph: Any, job_id: str, ctx: AgentContext, state: ResearchState, partial: dict[str, Any]
 ) -> ResearchState:
     """Run or resume the graph, copying each finished node's update into `partial`."""
-    config = {"configurable": {"thread_id": job_id}}
+    # Each critic round adds up to four steps; the library default is too low for five.
+    config = {"configurable": {"thread_id": job_id}, "recursion_limit": 50}
     graph_input: ResearchState | None = state
     options: dict[str, Any] = {}
     if graph.checkpointer is not None:
