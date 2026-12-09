@@ -141,6 +141,15 @@ def extract_pdf(body: bytes) -> tuple[PdfPage, ...]:
     return tuple(pages)
 
 
+async def read_pdf(body: bytes) -> tuple[PdfPage, ...]:
+    """Parse PDF bytes on the shared worker without blocking the event loop."""
+    try:
+        async with asyncio.timeout(_PARSE_TIMEOUT):
+            return await asyncio.get_running_loop().run_in_executor(_PDF_WORKER, extract_pdf, body)
+    except TimeoutError:
+        raise PdfError("The PDF text extraction timed out") from None
+
+
 @register_tool("pdf")
 class PdfTool:
     def __init__(self, fetch: FetchTool | None = None) -> None:
@@ -148,11 +157,4 @@ class PdfTool:
 
     async def run(self, *, url: str) -> PdfResult:
         final_url, body = await self._fetch.download_pdf(url=url)
-        try:
-            async with asyncio.timeout(_PARSE_TIMEOUT):
-                pages = await asyncio.get_running_loop().run_in_executor(
-                    _PDF_WORKER, extract_pdf, body
-                )
-        except TimeoutError:
-            raise PdfError("The PDF text extraction timed out") from None
-        return PdfResult(final_url, pages)
+        return PdfResult(final_url, await read_pdf(body))
