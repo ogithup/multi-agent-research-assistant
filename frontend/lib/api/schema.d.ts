@@ -325,7 +325,10 @@ export interface components {
         };
         /** Body_upload_pdf_api_v1_uploads_post */
         Body_upload_pdf_api_v1_uploads_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** CompletedEvent */
