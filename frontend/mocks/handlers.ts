@@ -1,10 +1,12 @@
 import { http, HttpResponse } from "msw";
 import type {
+  AskResponse,
   CreateResearchBody,
   CreateResearchResponse,
   ReportListResponse,
   ReportResponse,
   ResearchStatusResponse,
+  TraceResponse,
 } from "../lib/api/client";
 
 const jobs = new Map<
@@ -110,6 +112,38 @@ export const handlers = [
       ],
     };
 
+    return HttpResponse.json(response);
+  }),
+
+  http.post("/api/v1/reports/:id/ask", async ({ request }) => {
+    const { question } = (await request.json()) as { question: string };
+    const response: AskResponse = {
+      answer_markdown: `"${question}" sorusu için örnek yanıt (MSW verisi) [1].`,
+      cost_usd: 0.002,
+      sources: [{ n: 1, title: "EdgeFace Referans Kaydı", url: "https://arxiv.org" }],
+    };
+    return HttpResponse.json(response);
+  }),
+
+  http.get("/api/v1/reports/:id/trace", ({ params }) => {
+    const steps: [string, number, number, number][] = [
+      ["planner", 1800, 1200, 0.004],
+      ["searcher", 3200, 2400, 0.006],
+      ["reader", 5200, 3500, 0.012],
+      ["analyst", 4100, 4200, 0.018],
+      ["writer", 6400, 3000, 0.015],
+    ];
+    const response: TraceResponse = {
+      report_id: String(params.id),
+      trace_id: null,
+      steps: steps.map(([agent, duration_ms, tokens, cost_usd], i) => ({
+        agent,
+        duration_ms,
+        tokens,
+        cost_usd,
+        started_at: new Date(Date.UTC(2026, 11, 3, 18, 20, i * 7)).toISOString(),
+      })),
+    };
     return HttpResponse.json(response);
   }),
 ];
