@@ -183,6 +183,44 @@ function PlanCardInner({
   );
 }
 
+function ReadOnlyPlanCard({ items, className }: { items: PlanStepItem[]; className: string }) {
+  return (
+    <section className={`space-y-3 rounded-lg border p-4 ${className}`}>
+      <div className="flex items-center justify-between">
+        <h2 className="text-sm font-semibold">Araştırma Planı (Salt Okunur)</h2>
+        <span className="text-xs text-muted-foreground">{items.length} alt soru</span>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="text-xs text-muted-foreground">Planner ajanı alt soruları oluşturuyor...</p>
+      ) : (
+        <ol className="space-y-2 text-sm">
+          {items.map((item, idx) => (
+            <li key={item.id || idx} className="rounded-md border bg-muted/30 p-3">
+              <div className="font-medium">
+                {idx + 1}. {item.question}
+              </div>
+              {item.queries && item.queries.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {item.queries.map((q) => (
+                    <span
+                      key={q}
+                      className="rounded border bg-background px-2 py-0.5 font-mono text-xs text-muted-foreground"
+                    >
+                      {q}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  );
+}
+
+/** Salt okunur görünüm varsayılandır; `onApprovePlan` verilirse plan düzenlenip onaylanabilir. */
 export function PlanCard({
   steps,
   subQuestions,
@@ -191,6 +229,9 @@ export function PlanCard({
   className = "",
 }: PlanCardProps) {
   const sourceItems = subQuestions ?? steps ?? [];
+  if (!onApprovePlan) {
+    return <ReadOnlyPlanCard items={sourceItems} className={className} />;
+  }
   const normalized = normalizeItems(sourceItems);
   const resetKey = `${approved ? "1" : "0"}:${normalized
     .map((s) => `${s.question}|${(s.queries ?? []).join(",")}`)

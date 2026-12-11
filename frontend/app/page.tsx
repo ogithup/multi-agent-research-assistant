@@ -1,192 +1,137 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { PlanCard, PlanStepItem } from "@/components/research/PlanCard";
-import { startMocks } from "@/mocks/browser";
+import { useMutation } from "@tanstack/react-query";
+import { apiClient, type CreateResearchBody } from "@/lib/api/client";
+import { Button } from "@/components/ui/button";
+import { PdfUpload } from "@/components/research/PdfUpload";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+type DepthValue = NonNullable<CreateResearchBody["depth"]>;
 
-function buildInitialSteps(topic: string): PlanStepItem[] {
-  const base = topic.trim() || "Çok ajanlı araştırma asistanı";
-  return [
-    {
-      id: "step-1",
-      question: `${base} temel kavramları ve mimarisi nelerdir?`,
-      queries: ["cok ajanli", "mimari"],
-    },
-    {
-      id: "step-2",
-      question: `${base} için maliyet, bütçe ve performans karşılaştırması nedir?`,
-      queries: ["maliyet", "butce"],
-    },
-  ];
-}
+const DEPTH_OPTIONS: { value: DepthValue; label: string }[] = [
+  { value: "quick", label: "Hızlı (Quick)" },
+  { value: "standard", label: "Standart (Standard)" },
+  { value: "deep", label: "Derin (Deep)" },
+];
+
+const SAMPLE_QUESTIONS: { label: string; question: string; depth: DepthValue }[] = [
+  {
+    label: "EdgeFace vs GhostFaceNet",
+    question:
+      "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i doğruluk, boyut ve gecikme açısından karşılaştır.",
+    depth: "standard",
+  },
+  {
+    label: "Çok Ajanlı Sistemler",
+    question:
+      "Çok ajanlı yapay zeka sistemlerinde planlama ve kaynak doğrulama adımlarının avantaj ve risklerini analiz et.",
+    depth: "deep",
+  },
+  {
+    label: "İstemci Önbellekleme",
+    question:
+      "İstemci taraflı durum yönetiminde sunucu verisi önbellekleme yaklaşımlarının farklarını özetle.",
+    depth: "quick",
+  },
+];
 
 export default function HomePage() {
   const router = useRouter();
-  const [topic, setTopic] = useState<string>(
-    "Çok ajanlı araştırma akışında doğrulama ve bütçe yönetimi"
-  );
-  const [steps, setSteps] = useState<PlanStepItem[]>(() =>
-    buildInitialSteps("Çok ajanlı araştırma akışında doğrulama ve bütçe yönetimi")
-  );
-  const [planApproved, setPlanApproved] = useState<boolean>(false);
+  const [question, setQuestion] = useState("");
+  const [depth, setDepth] = useState<DepthValue>("standard");
 
-  const [pdfFile, setPdfFile] = useState<File | null>(null);
-  const [pdfStatus, setPdfStatus] = useState<string | null>(null);
-  const [pdfUploading, setPdfUploading] = useState<boolean>(false);
+  const createMutation = useMutation({
+    mutationFn: (body: CreateResearchBody) => apiClient.createResearch(body),
+    onSuccess: (data) => {
+      router.push(`/research/${encodeURIComponent(data.job_id)}`);
+    },
+  });
 
-  function handleTopicChange(nextTopic: string) {
-    setTopic(nextTopic);
-    setPlanApproved(false);
-    const updated = buildInitialSteps(nextTopic).map((s, idx) => {
-      const words = nextTopic
-        .replace(/[?!.,;:()[\]{}"']/g, " ")
-        .split(/\s+/)
-        .map((w) => w.trim().toLowerCase())
-        .filter((w) => w.length >= 3);
-      const unique = Array.from(new Set(words)).slice(0, 3);
-      return {
-        ...s,
-        queries:
-          unique.length > 0
-            ? [unique.join(" "), ...(idx === 1 ? ["karsilastirma", "butce"] : ["kaynak"])]
-            : s.queries,
-      };
-    });
-    setSteps(updated);
-  }
-
-  function handleApprovePlan(updatedSteps: PlanStepItem[]) {
-    setSteps(updatedSteps);
-    setPlanApproved(true);
-  }
-
-  async function handlePdfUpload(e: React.FormEvent) {
+  function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!pdfFile || pdfUploading) return;
-
-    setPdfUploading(true);
-    setPdfStatus(null);
-
-    try {
-      try {
-        await startMocks();
-      } catch {
-        // MSW yoksa normal devam eder
-      }
-      const formData = new FormData();
-      formData.append("file", pdfFile);
-
-      const res = await fetch(`${API_BASE_URL}/api/sources/upload-pdf`, {
-        method: "POST",
-        body: formData,
-      });
-      if (!res.ok) {
-        throw new Error(`Upload error: ${res.status}`);
-      }
-      setPdfStatus(`"${pdfFile.name}" başarıyla yüklendi ve aranabilir kaynaklara eklendi.`);
-    } catch {
-      setPdfStatus(
-        `"${pdfFile.name}" yerel/sahte modda kuyruğa alındı (${Math.max(1, Math.round(pdfFile.size / 1024))} KB).`
-      );
-    } finally {
-      setPdfUploading(false);
-    }
-  }
-
-  function handleStartResearch() {
-    const slug = encodeURIComponent("s3-demo");
-    router.push(`/research/${slug}`);
+    const trimmed = question.trim();
+    if (!trimmed) return;
+    createMutation.mutate({ question: trimmed, depth });
   }
 
   return (
-    <main className="mx-auto max-w-5xl space-y-6 p-6">
-      <header className="space-y-1.5 border-b pb-4">
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Araştırma Başlatma ve Plan Onayı
-        </h1>
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h1 className="text-2xl font-bold tracking-tight">Yeni Araştırma Başlat</h1>
         <p className="text-sm text-muted-foreground">
-          Araştırma sorusunu düzenle, güncellenen arama kelimelerini kontrol et, PDF doküman ekle ve planı onaylayarak ilerle.
+          Araştırma sorunuzu yazın ve derinlik seviyesini seçin. Çok ajanlı sistem kaynakları
+          tarayıp doğrulayarak yapılandırılmış rapor oluşturur.
         </p>
-      </header>
+      </div>
 
-      <section className="space-y-2 rounded-xl border bg-card p-5 shadow-sm">
-        <label htmlFor="research-topic" className="block text-sm font-semibold">
-          Ana Araştırma Sorusu
-        </label>
-        <input
-          id="research-topic"
-          type="text"
-          value={topic}
-          onChange={(e) => handleTopicChange(e.target.value)}
-          placeholder="Araştırmak istediğin konuyu yaz..."
-          className="w-full rounded-lg border bg-background px-3.5 py-2.5 text-sm outline-none focus:ring-2 focus:ring-primary/40"
-        />
-        <p className="text-xs text-muted-foreground">
-          Ana soru değiştiğinde plan adımları ve arama kelimeleri otomatik olarak güncellenir.
-        </p>
-      </section>
+      <div className="space-y-2 rounded-lg border p-4">
+        <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
+          Örnek Sorular
+        </span>
+        <div className="flex flex-wrap gap-2 pt-1">
+          {SAMPLE_QUESTIONS.map((sample) => (
+            <Button
+              key={sample.label}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setQuestion(sample.question);
+                setDepth(sample.depth);
+              }}
+            >
+              {sample.label}
+            </Button>
+          ))}
+        </div>
+      </div>
 
-      <PlanCard
-        steps={steps}
-        approved={planApproved}
-        onApprovePlan={handleApprovePlan}
-      />
-
-      <section className="space-y-3 rounded-xl border bg-card p-5 shadow-sm">
-        <div>
-          <h2 className="text-lg font-semibold">PDF Kaynak Yükle</h2>
-          <p className="text-xs text-muted-foreground">
-            Araştırmaya yerel PDF dokümanı eklemek için dosya seçebilirsin.
-          </p>
+      <form onSubmit={handleSubmit} className="space-y-4 rounded-lg border p-5">
+        <div className="space-y-2">
+          <label htmlFor="question" className="text-sm font-medium">
+            Araştırma Sorusu
+          </label>
+          <textarea
+            id="question"
+            rows={4}
+            required
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Örn: Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i karşılaştır"
+            className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
+          />
         </div>
 
-        <form
-          onSubmit={handlePdfUpload}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
-        >
-          <input
-            type="file"
-            accept="application/pdf,.pdf"
-            onChange={(e) => {
-              const selected = e.target.files?.[0] ?? null;
-              setPdfFile(selected);
-              setPdfStatus(null);
-            }}
-            className="block flex-1 text-sm file:mr-3 file:rounded-lg file:border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-muted"
-          />
-          <button
-            type="submit"
-            disabled={!pdfFile || pdfUploading}
-            className="rounded-lg border bg-background px-4 py-2 text-sm font-medium transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {pdfUploading ? "Yükleniyor..." : "PDF Yükle"}
-          </button>
-        </form>
-
-        {pdfStatus && (
-          <div className="rounded-lg border bg-muted/50 px-3.5 py-2 text-xs text-foreground">
-            {pdfStatus}
+        <div className="space-y-2">
+          <span className="text-sm font-medium">Araştırma Derinliği</span>
+          <div className="flex flex-wrap gap-2">
+            {DEPTH_OPTIONS.map((opt) => (
+              <Button
+                key={opt.value}
+                type="button"
+                variant={depth === opt.value ? "default" : "outline"}
+                size="sm"
+                onClick={() => setDepth(opt.value)}
+              >
+                {opt.label}
+              </Button>
+            ))}
           </div>
-        )}
-      </section>
+        </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 shadow-sm">
-        <span className="text-xs text-muted-foreground">
-          {planApproved
-            ? "Plan onaylandı; canlı araştırma ekranına geçebilirsin."
-            : "İstersen planı onayladıktan sonra veya doğrudan canlı araştırma ekranına geçebilirsin."}
-        </span>
-        <button
-          type="button"
-          onClick={handleStartResearch}
-          className="rounded-lg bg-primary px-5 py-2.5 text-sm font-medium text-primary-foreground transition hover:opacity-90"
-        >
-          Araştırmayı Başlat
-        </button>
-      </div>
-    </main>
+        <Button type="submit" disabled={createMutation.isPending || !question.trim()}>
+          {createMutation.isPending ? "Başlatılıyor..." : "Araştırmayı Başlat"}
+        </Button>
+      </form>
+
+      <PdfUpload />
+
+      {createMutation.isError && (
+        <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
+          Hata: {createMutation.error.message}
+        </div>
+      )}
+    </div>
   );
 }

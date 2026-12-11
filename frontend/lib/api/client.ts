@@ -10,6 +10,8 @@ export type ResearchStatusResponse =
   paths["/api/v1/research/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ReportResponse =
   paths["/api/v1/reports/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
+export type UploadResponse =
+  paths["/api/v1/uploads"]["post"]["responses"]["201"]["content"]["application/json"];
 export type ReportListResponse =
   paths["/api/v1/reports"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ReportListItem = ReportListResponse["items"][number];
@@ -25,10 +27,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     await startMocks();
   }
 
+  // A multipart body needs the browser's own Content-Type (with its boundary).
+  const isForm = init?.body instanceof FormData;
   const res = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
-      "Content-Type": "application/json",
+      ...(isForm ? {} : { "Content-Type": "application/json" }),
       ...(init?.headers ?? {}),
     },
   });
@@ -55,6 +59,11 @@ export const apiClient = {
   },
   getReport(id: string) {
     return request<ReportResponse>(`/api/v1/reports/${encodeURIComponent(id)}`);
+  },
+  uploadPdf(file: File) {
+    const body = new FormData();
+    body.append("file", file);
+    return request<UploadResponse>("/api/v1/uploads", { method: "POST", body });
   },
   listReports(params: { query?: string; page?: number; pageSize?: number } = {}) {
     const search = new URLSearchParams({
