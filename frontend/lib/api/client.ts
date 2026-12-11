@@ -10,6 +10,10 @@ export type ResearchStatusResponse =
   paths["/api/v1/research/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ReportResponse =
   paths["/api/v1/reports/{id}"]["get"]["responses"]["200"]["content"]["application/json"];
+export type AskResponse =
+  paths["/api/v1/reports/{id}/ask"]["post"]["responses"]["200"]["content"]["application/json"];
+export type TraceResponse =
+  paths["/api/v1/reports/{id}/trace"]["get"]["responses"]["200"]["content"]["application/json"];
 export type UploadResponse =
   paths["/api/v1/uploads"]["post"]["responses"]["201"]["content"]["application/json"];
 export type ReportListResponse =
@@ -59,6 +63,15 @@ export const apiClient = {
   },
   getReport(id: string) {
     return request<ReportResponse>(`/api/v1/reports/${encodeURIComponent(id)}`);
+  },
+  askReport(id: string, question: string) {
+    return request<AskResponse>(`/api/v1/reports/${encodeURIComponent(id)}/ask`, {
+      method: "POST",
+      body: JSON.stringify({ question }),
+    });
+  },
+  getReportTrace(id: string) {
+    return request<TraceResponse>(`/api/v1/reports/${encodeURIComponent(id)}/trace`);
   },
   uploadPdf(file: File) {
     const body = new FormData();
