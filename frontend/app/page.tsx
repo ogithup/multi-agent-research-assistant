@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { apiClient, type CreateResearchBody } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
+import { PdfUpload } from "@/components/research/PdfUpload";
 
 type DepthValue = NonNullable<CreateResearchBody["depth"]>;
 
@@ -123,6 +124,8 @@ export default function HomePage() {
           {createMutation.isPending ? "Başlatılıyor..." : "Araştırmayı Başlat"}
         </Button>
       </form>
+
+      <PdfUpload />
 
       {createMutation.isError && (
         <div className="rounded-md border border-destructive/50 bg-destructive/10 p-4 text-sm text-destructive">
