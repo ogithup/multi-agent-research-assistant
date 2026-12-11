@@ -56,6 +56,7 @@ class _EvidenceTerms(BaseModel):
 class EvidenceDocument:
     source: Source
     blocks: list[tuple[str, str]]
+    preferred: tuple[tuple[str, str], ...] = ()
 
 
 def _comparison_text(text: str) -> str:
@@ -110,7 +111,10 @@ def _rank(
     total_weight = len(terms) + len(terms & priority_terms)
     evidence: list[Evidence] = []
     for document in documents:
-        scores: dict[tuple[str, str], float] = {}
+        scores: dict[tuple[str, str], tuple[bool, float]] = {}
+        preferred: dict[str, list[str]] = {}
+        for location, text in document.preferred:
+            preferred.setdefault(location, []).append(text)
         for location, text in document.blocks:
             for quote in _passages(text):
                 hits = terms & _terms((quote,))
@@ -122,7 +126,8 @@ def _rank(
                 bonus = 0.06 if numbers else 0.0
                 if measurements:
                     bonus += 0.05 * min(measurements, 3)
-                scores[(location, quote)] = 0.78 * weight / total_weight + bonus
+                retrieved = any(quote in chunk for chunk in preferred.get(location, ()))
+                scores[(location, quote)] = (retrieved, 0.78 * weight / total_weight + bonus)
         for location, quote in sorted(scores, key=scores.__getitem__, reverse=True)[:_MAX_EVIDENCE]:
             source_id = document.source.id
             evidence.append(
@@ -133,7 +138,7 @@ def _rank(
                     quote=quote,
                     location=location,
                     claim=quote,
-                    score=scores[(location, quote)],
+                    score=scores[(location, quote)][1],
                 )
             )
     return evidence

@@ -9,6 +9,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from app.agents.base import AgentContext, ToolRegistryLike
 from app.agents.reader.evidence import EvidenceDocument, content_blocks, select_evidence
+from app.agents.reader.retrieval import prefer_retrieved_passages
 from app.orchestrator.contracts import (
     AgentError,
     AgentEvent,
@@ -141,11 +142,21 @@ class ReaderAgent:
         evidence: list[Evidence] = []
         for sub_question_id, question_documents in documents.items():
             sub_question = questions.get(sub_question_id)
+            question = sub_question.text if sub_question else state["question"]
+            if ctx.retriever is not None and any(
+                document.blocks for document in question_documents
+            ):
+                question_documents = await prefer_retrieved_passages(
+                    ctx.retriever,
+                    job_id=state["job_id"],
+                    query=question,
+                    documents=question_documents,
+                )
             evidence.extend(
                 await select_evidence(
                     ctx,
                     sub_question_id,
-                    sub_question.text if sub_question else state["question"],
+                    question,
                     sub_question.queries if sub_question else [],
                     question_documents,
                 )
