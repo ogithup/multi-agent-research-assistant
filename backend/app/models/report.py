@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 from sqlalchemy import ForeignKey, Integer, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, CreatedAtMixin, JSONType, UUIDPrimaryKeyMixin
+from app.db.base import Base, CreatedAtMixin, JSONType, UUIDPrimaryKeyMixin, VectorType
 
 if TYPE_CHECKING:
+    from app.models.evidence import Citation
     from app.models.research_job import ResearchJob
     from app.models.source import Source
 
@@ -28,7 +29,8 @@ class Report(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         JSONType, default=list, server_default="[]"
     )
     partial: Mapped[bool] = mapped_column(default=False, server_default=false())
-    # reports.embedding (pgvector) is added with the RAG migration in Sprint 3 (S3-MU-1).
+    # Long-term memory (FR-19, S3-MU-2): embedding of the summary; HNSW index in migration 0003.
+    embedding: Mapped[list[float] | None] = mapped_column(VectorType)
 
     job: Mapped[ResearchJob] = relationship(back_populates="report")
     sources: Mapped[list[ReportSource]] = relationship(
@@ -36,13 +38,17 @@ class Report(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         cascade="all, delete-orphan",
         order_by="ReportSource.n",
     )
+    citations: Mapped[list[Citation]] = relationship(
+        back_populates="report",
+        cascade="all, delete-orphan",
+        order_by="Citation.n",
+    )
 
 
 class ReportSource(Base):
     """Bibliography entry ``[n]`` of a report.
 
-    Sprint 1 links reports to sources directly; Sprint 3 adds evidence-level
-    ``citations`` (report_id, n, evidence_id) on top of this.
+    Which quotes support each ``[n]`` lives in ``citations`` (S3-MU-1).
     """
 
     __tablename__ = "report_sources"
