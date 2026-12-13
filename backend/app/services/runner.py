@@ -23,6 +23,7 @@ from app.orchestrator.state import ResearchState
 if TYPE_CHECKING:
     from langgraph.checkpoint.base import BaseCheckpointSaver
 
+    from app.memory import LongTermMemory
     from app.orchestrator.events import CancelSignal
 
 
@@ -115,16 +116,26 @@ def graph_runner(
     tools: ToolRegistryLike | None = None,
     cancel: CancelSignal | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
+    memory: LongTermMemory | None = None,
 ) -> ResearchRunner:
-    """Runner backed by the real LangGraph pipeline. Tests inject FakeLLM / fake tools."""
+    """Runner backed by the real LangGraph pipeline. Tests inject FakeLLM / fake tools.
+
+    With ``memory`` (FEATURE_MEMORY), the user's most similar previous reports are handed
+    to the Planner through ``ctx.settings`` (FR-19)."""
 
     async def run(job: ResearchJobInput, emit: EmitFn) -> RunnerResult:
         from app.orchestrator.graph import ResearchJob, run_research
 
+        settings: dict[str, Any] = {}
+        if memory is not None:
+            settings = await memory.settings_for(
+                user_id=job.user_id, question=job.question, job_id=job.job_id
+            )
         ctx = AgentContext(
             llm=(llm_factory or _default_llm)(job),
             tools=tools if tools is not None else _default_tools(),
             emit=emit,
+            settings=settings,
         )
         final = await run_research(
             ResearchJob(
@@ -144,9 +155,10 @@ def load_runner(
     *,
     cancel: CancelSignal | None = None,
     checkpointer: BaseCheckpointSaver[Any] | None = None,
+    memory: LongTermMemory | None = None,
 ) -> ResearchRunner:
     if settings.USE_FAKE_RUNNER:
         from app.services.fake_runner import run_research as fake_run_research
 
         return fake_run_research
-    return graph_runner(cancel=cancel, checkpointer=checkpointer)
+    return graph_runner(cancel=cancel, checkpointer=checkpointer, memory=memory)

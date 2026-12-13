@@ -56,6 +56,28 @@ class Settings(BaseSettings):
     USE_FAKE_RUNNER: bool = False
     JOB_TIMEOUT_SECONDS: float = Field(default=600, gt=0)
 
+    # --- object storage (MinIO locally, S3 in prod) — FR-09 uploads ------------
+    S3_ENDPOINT_URL: str = "http://localhost:9000"
+    S3_ACCESS_KEY: str = Field(
+        default="minio", validation_alias=AliasChoices("S3_ACCESS_KEY", "MINIO_ROOT_USER")
+    )
+    S3_SECRET_KEY: str = Field(
+        default="minio-secret",
+        validation_alias=AliasChoices("S3_SECRET_KEY", "MINIO_ROOT_PASSWORD"),
+    )
+    S3_BUCKET_UPLOADS: str = "uploads"
+
+    # --- embeddings / long-term memory (S3-RU-1, S3-MU-2) ------------------
+    # Local BGE-M3 served by Ollama (`ollama pull bge-m3`).
+    OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
+    # Stored with every chunk; vectors of different versions never mix.
+    EMBEDDING_VERSION: str = "bge-m3"
+    # FR-19: give the planner the user's most similar previous reports.
+    FEATURE_MEMORY: bool = False
+    MEMORY_TOP_K: int = Field(default=3, ge=1, le=10)
+    # Cosine distance above this is "not related" (0 = same, 2 = opposite).
+    MEMORY_MAX_DISTANCE: float = Field(default=0.5, gt=0, le=2)
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def _split_origins(cls, value: object) -> object:

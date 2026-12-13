@@ -13,6 +13,7 @@ from app.core.errors import ErrorResponse
 from app.db.session import Database
 from app.models import User
 from app.services.runner import ResearchRunner, load_runner
+from app.services.storage import MinioStorage, ObjectStorage
 from app.services.users import get_or_create_user
 
 
@@ -61,6 +62,18 @@ def get_runner(request: Request) -> ResearchRunner:
         runner = load_runner(request.app.state.settings)
         request.app.state.runner = runner
     return runner
+
+
+def get_storage(request: Request) -> ObjectStorage:
+    """Upload storage, created once per app (tests preset ``app.state.storage``)."""
+    storage: ObjectStorage | None = getattr(request.app.state, "storage", None)
+    if storage is None:
+        storage = MinioStorage.from_settings(request.app.state.settings)
+        request.app.state.storage = storage
+    return storage
+
+
+Storage = Annotated[ObjectStorage, Depends(get_storage)]
 
 
 # Reusable OpenAPI error documentation for route decorators.

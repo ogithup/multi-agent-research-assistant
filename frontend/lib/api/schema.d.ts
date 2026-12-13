@@ -1550,17 +1550,15 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation error */
-            422: {
+            /** @description Not a PDF */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
+                content?: never;
             };
-            /** @description Planned for a later sprint */
-            501: {
+            /** @description Validation error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
