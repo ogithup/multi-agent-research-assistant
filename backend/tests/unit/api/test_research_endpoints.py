@@ -215,6 +215,7 @@ async def test_invalid_uuid_is_422(client: httpx.AsyncClient) -> None:
 
 
 async def test_later_sprint_endpoints_return_501(client: httpx.AsyncClient) -> None:
-    response = await client.post(f"/api/v1/research/{uuid.uuid4()}/plan/approve", json={"plan": {}})
+    # Plan approval shipped in S3-MU-3; export is still a stub until S4-MU-2.
+    response = await client.get(f"/api/v1/reports/{uuid.uuid4()}/export")
     assert response.status_code == 501
     assert response.json()["error"]["code"] == "NOT_IMPLEMENTED"

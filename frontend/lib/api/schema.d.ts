@@ -423,7 +423,7 @@ export interface components {
          * @description Lifecycle of a research job (Doküman 1, §5.1).
          * @enum {string}
          */
-        JobStatus: "queued" | "running" | "completed" | "failed" | "cancelled";
+        JobStatus: "queued" | "running" | "awaiting_approval" | "completed" | "failed" | "cancelled";
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1145,15 +1145,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Planned for a later sprint */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     export_report_api_v1_reports__id__export_get: {
@@ -1247,15 +1238,6 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Planned for a later sprint */
-            501: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
         };
     };
     create_research_api_v1_research_post: {
@@ -1291,6 +1273,15 @@ export interface operations {
             };
             /** @description Validation error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Daily quota exceeded (FR-18) */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1492,8 +1483,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation error */
-            422: {
+            /** @description Job is not waiting for approval */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1501,8 +1492,8 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Planned for a later sprint */
-            501: {
+            /** @description Validation error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1548,14 +1539,18 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description Not a PDF */
             415: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
             };
             /** @description Validation error */
             422: {

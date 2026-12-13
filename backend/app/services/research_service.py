@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import timedelta
+from decimal import Decimal
 from typing import Any
 
 import structlog
-from sqlalchemy import select
+from pydantic import ValidationError
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.core.errors import ConflictError, NotFoundError
+from app.core.errors import AppError, ConflictError, NotFoundError, QuotaExceededError
 from app.db.base import utcnow
 from app.db.session import Database
 from app.models import JobEvent, JobStatus, ResearchJob, User
-from app.orchestrator.contracts import ResearchParams
+from app.orchestrator.contracts import ResearchParams, ResearchPlan
 from app.orchestrator.events import RedisCancelSignal
 from app.schemas.research import JobError, ResearchCreate, ResearchJobRead
 from app.services import job_service
@@ -23,6 +26,61 @@ from app.services.runner import ResearchRunner
 from app.workers.publisher import RedisEventPublisher
 
 logger = structlog.get_logger(__name__)
+
+
+QUOTA_WINDOW = timedelta(hours=24)
+_OPEN = (JobStatus.QUEUED.value, JobStatus.RUNNING.value, JobStatus.AWAITING_APPROVAL.value)
+
+
+async def check_quota(
+    session: AsyncSession, user: User, *, requested_budget_usd: float, daily_usd: float
+) -> None:
+    """FR-18: at most ``users.quota`` jobs and ``daily_usd`` dollars per rolling 24 hours.
+
+    A job that has not finished counts with its full requested budget (it may still spend
+    it); a finished one with what it actually cost. Deleted reports still count.
+    """
+    since = utcnow() - QUOTA_WINDOW
+    row = (
+        await session.execute(
+            select(
+                func.count(ResearchJob.id),
+                func.coalesce(func.sum(ResearchJob.cost_usd), 0),
+            ).where(ResearchJob.user_id == user.id, ResearchJob.created_at >= since)
+        )
+    ).one()
+    jobs_used, spent = int(row[0]), float(row[1] or Decimal("0"))
+    open_jobs = (
+        await session.scalars(
+            select(ResearchJob).where(
+                ResearchJob.user_id == user.id,
+                ResearchJob.created_at >= since,
+                ResearchJob.status.in_(_OPEN),
+            )
+        )
+    ).all()
+    # Reserve the rest of each open job's budget on top of what it already spent.
+    reserved = sum(
+        max(0.0, float(j.params.get("max_budget_usd", 0.0)) - float(j.cost_usd)) for j in open_jobs
+    )
+    reset_at = (utcnow() + QUOTA_WINDOW).isoformat()
+    if jobs_used >= user.quota:
+        raise QuotaExceededError(
+            f"Daily research limit reached ({user.quota} jobs per 24 h)",
+            details={"limit_jobs": user.quota, "used_jobs": jobs_used, "window_hours": 24},
+        )
+    committed = spent + reserved
+    if committed + requested_budget_usd > daily_usd + 1e-9:
+        raise QuotaExceededError(
+            f"Daily budget of ${daily_usd:g} would be exceeded",
+            details={
+                "limit_usd": daily_usd,
+                "committed_usd": round(committed, 4),
+                "requested_usd": requested_budget_usd,
+                "window_hours": 24,
+                "retry_after_hint": reset_at,
+            },
+        )
 
 
 async def create_job(session: AsyncSession, user: User, body: ResearchCreate) -> ResearchJob:
@@ -89,7 +147,8 @@ async def cancel_job(
         except Exception:
             logger.warning("cancel_signal_set_failed", job_id=str(job.id), exc_info=True)
 
-    if current is JobStatus.QUEUED:
+    # No worker holds a queued or paused job: cancel it right here.
+    if current in {JobStatus.QUEUED, JobStatus.AWAITING_APPROVAL}:
         cancelled_payload: dict[str, Any] = {
             "cost_usd": float(job.cost_usd),
             "ts": time.time(),
@@ -111,6 +170,43 @@ async def cancel_job(
                 payload=cancelled_payload,
             )
 
+    return job
+
+
+async def approve_plan(
+    session: AsyncSession, user: User, job_id: uuid.UUID, plan: dict[str, Any]
+) -> ResearchJob:
+    """FR-03: store the (edited) plan and queue the paused job again."""
+    job = await session.scalar(
+        select(ResearchJob)
+        .options(selectinload(ResearchJob.report))
+        .where(
+            ResearchJob.id == job_id,
+            ResearchJob.user_id == user.id,
+            ResearchJob.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if job is None:
+        raise NotFoundError("Research job not found", details={"job_id": str(job_id)})
+    if JobStatus(job.status) is not JobStatus.AWAITING_APPROVAL:
+        raise ConflictError(
+            f"Job is not waiting for plan approval (status '{job.status}')",
+            details={"job_id": str(job_id), "status": job.status},
+        )
+    try:
+        approved = ResearchPlan.model_validate(plan)
+    except ValidationError as exc:
+        raise AppError(
+            "Invalid plan",
+            code="INVALID_PLAN",
+            status_code=422,
+            details={"errors": exc.errors(include_url=False)},
+        ) from None
+    job.plan = approved.model_dump(mode="json")
+    job.status = JobStatus.QUEUED.value
+    session.add(JobEvent(job_id=job.id, type="plan_approved", payload={"ts": time.time()}))
+    await session.commit()  # the worker opens its own session
     return job
 
 

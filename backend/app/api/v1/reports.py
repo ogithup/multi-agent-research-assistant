@@ -9,10 +9,18 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
 
-from app.api.deps import ERROR_RESPONSES, NOT_IMPLEMENTED_RESPONSE, CurrentUser, DbSession
+from app.api.deps import (
+    ERROR_RESPONSES,
+    NOT_IMPLEMENTED_RESPONSE,
+    CurrentUser,
+    DbSession,
+    get_answerer,
+    get_retriever,
+)
 from app.core.errors import NotImplementedYetError
+from app.rag.retriever import HybridRetriever
 from app.schemas.common import Page
 from app.schemas.report import (
     AskRequest,
@@ -22,7 +30,8 @@ from app.schemas.report import (
     ReportRead,
     ReportTrace,
 )
-from app.services import report_service
+from app.services import followup_service, report_service, trace_service
+from app.services.followup_service import Answerer
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -69,10 +78,19 @@ async def delete_report(id: uuid.UUID, session: DbSession, user: CurrentUser) ->
     "/{id}/ask",
     response_model=AskResponse,
     summary="Follow-up question over the report's sources — FR-14",
-    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+    responses={**ERROR_RESPONSES},
 )
-async def ask_report(id: uuid.UUID, body: AskRequest) -> AskResponse:
-    raise NotImplementedYetError("Ships in S3-MU-3")
+async def ask_report(
+    id: uuid.UUID,
+    body: AskRequest,
+    session: DbSession,
+    user: CurrentUser,
+    answerer: Annotated[Answerer, Depends(get_answerer)],
+    retriever: Annotated[HybridRetriever | None, Depends(get_retriever)],
+) -> AskResponse:
+    return await followup_service.ask(
+        session, user, id, body.question, answerer=answerer, retriever=retriever
+    )
 
 
 @router.get(
@@ -98,7 +116,7 @@ async def export_report(id: uuid.UUID, format: ExportFormat = "md") -> None:
     "/{id}/trace",
     response_model=ReportTrace,
     summary="Agent steps, tokens and timings — FR-20",
-    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+    responses={**ERROR_RESPONSES},
 )
-async def get_report_trace(id: uuid.UUID) -> ReportTrace:
-    raise NotImplementedYetError("Ships in S3-MU-3")
+async def get_report_trace(id: uuid.UUID, session: DbSession, user: CurrentUser) -> ReportTrace:
+    return await trace_service.get_trace(session, user, id)
