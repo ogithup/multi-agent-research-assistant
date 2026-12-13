@@ -104,15 +104,29 @@ def _overlap(question: str, text: str) -> int:
     return len(want & {w.lower() for w in _WORD.findall(text)})
 
 
+def _blocks(body: str) -> list[str]:
+    """Paragraphs and list items. Headings are dropped even without a blank line after them."""
+    blocks: list[list[str]] = [[]]
+    for line in body.splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            blocks.append([])
+            continue
+        if stripped.startswith(("- ", "* ")):
+            blocks.append([])
+        blocks[-1].append(stripped)
+    return ["\n".join(b) for b in blocks if b]
+
+
 def _report_passages(markdown: str, question: str) -> list[Passage]:
     """Fallback: the report's own cited paragraphs, best keyword overlap first."""
     body = re.split(
         r"^#{1,6}\s*(?:Kaynakça|Kaynaklar|References)\s*$", markdown, flags=re.M | re.I
     )[0]
     out: list[tuple[int, int, Passage]] = []
-    for i, para in enumerate(p.strip() for p in re.split(r"\n\s*\n", body)):
+    for i, para in enumerate(_blocks(body)):
         cites = [int(n) for n in _CITE.findall(para)]
-        if not cites or para.startswith("#"):
+        if not cites:
             continue
         out.append((-_overlap(question, para), i, Passage(cites[0], para[:PASSAGE_CHARS], "rapor")))
     return [p for _, _, p in sorted(out)[:MAX_PASSAGES]]
