@@ -31,7 +31,7 @@ from app.db.session import Database
 from app.models import JobEvent, JobStatus, Report, ReportSource, ResearchJob, Source
 from app.orchestrator.contracts import AgentEvent, ResearchParams
 from app.orchestrator.events import CancelSignal
-from app.orchestrator.graph import JobCancelledError
+from app.orchestrator.graph import JobCancelledError, PlanApprovalRequiredError
 from app.services.runner import ResearchJobInput, ResearchRunner, RunnerResult, RunnerSource
 from app.telemetry import metrics
 from app.workers.publisher import EventPublisher, persist_and_publish_event
@@ -50,9 +50,13 @@ class ArqQueue(Protocol):
     async def enqueue_job(self, function: str, *args: Any, **kwargs: Any) -> Any: ...
 
 
-async def enqueue_research_job(queue: ArqQueue, job_id: uuid.UUID) -> Any:
-    """Push a newly created research job onto the ARQ Redis queue."""
-    job_key = f"research:{job_id}"
+async def enqueue_research_job(queue: ArqQueue, job_id: uuid.UUID, *, attempt: str = "") -> Any:
+    """Push a research job onto the ARQ Redis queue.
+
+    ``attempt`` makes the ARQ id unique for a second run of the same job (after plan
+    approval): ARQ keeps finished results under their id and would drop a duplicate.
+    """
+    job_key = f"research:{job_id}" + (f":{attempt}" if attempt else "")
     return await queue.enqueue_job(ARQ_JOB_NAME, str(job_id), _job_id=job_key)
 
 
@@ -152,17 +156,22 @@ async def acquire_job(
         current = JobStatus(job.status)
         if current.is_terminal:
             return None, current
+        if current is JobStatus.AWAITING_APPROVAL:
+            return None, current  # only POST /plan/approve may continue it
         if current is JobStatus.RUNNING and not allow_resume:
             return None, current
+        # Queued again after the user approved the plan (FR-03): it already started once.
+        approved = current is JobStatus.QUEUED and job.started_at is not None
         if current is JobStatus.QUEUED:
             job.status = JobStatus.RUNNING.value
-            job.started_at = utcnow()
+            job.started_at = job.started_at or utcnow()
         return (
             ResearchJobInput(
                 job_id=str(job.id),
                 user_id=str(job.user_id),
                 question=job.question,
                 params=ResearchParams.model_validate(job.params),
+                approved_plan=job.plan if approved else None,
             ),
             JobStatus.RUNNING,
         )
@@ -308,6 +317,34 @@ async def store_cancelled(
         )
 
 
+async def store_awaiting_approval(
+    db: Database,
+    job_id: uuid.UUID,
+    *,
+    plan: dict[str, Any] | None,
+    cost_usd: float = 0.0,
+    publisher: EventPublisher | None = None,
+) -> None:
+    """FR-03: the graph paused after planning; the plan waits for POST /plan/approve."""
+    payload: dict[str, Any] = {"plan": plan, "cost_usd": cost_usd, "ts": time.time()}
+    async with db.session() as session:
+        job = await session.get(ResearchJob, job_id, with_for_update=True)
+        if job is None or JobStatus(job.status).is_terminal:
+            return
+        job.status = JobStatus.AWAITING_APPROVAL.value
+        job.plan = plan
+        if cost_usd > 0:
+            job.cost_usd = Decimal(str(round(cost_usd, 4)))
+        event_row = JobEvent(job_id=job.id, type="awaiting_approval", payload=payload)
+        session.add(event_row)
+        await session.flush()
+        event_id = int(event_row.id)
+    if publisher is not None:
+        await publisher.publish(
+            job_id, event_id=event_id, event_type="awaiting_approval", payload=payload
+        )
+
+
 def _record_metrics(status: JobStatus, depth: str, started: float, cost: float) -> None:
     try:
         metrics.JOBS_TOTAL.labels(status=status.value).inc()
@@ -368,6 +405,14 @@ async def execute_research_job(
                     runner(job_input, make_event_sink(db, job_id, publisher=publisher)),
                     timeout=timeout_s,
                 )
+            except PlanApprovalRequiredError as exc:
+                cost, plan = _extract_partial_progress(exc.state)
+                await store_awaiting_approval(
+                    db, job_id, plan=plan, cost_usd=cost, publisher=publisher
+                )
+                trace.update(metadata={"status": "awaiting_approval", "cost_usd": cost})
+                logger.info("job_awaiting_approval", cost_usd=cost)
+                return JobStatus.AWAITING_APPROVAL
             except JobCancelledError as exc:
                 partial_cost, partial_plan = _extract_partial_progress(exc.state)
                 await store_cancelled(

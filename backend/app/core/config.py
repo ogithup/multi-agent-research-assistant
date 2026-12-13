@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     USE_FAKE_RUNNER: bool = False
     JOB_TIMEOUT_SECONDS: float = Field(default=600, gt=0)
 
+    # --- quota (FR-18) ---------------------------------------------------------
+    # Per user per rolling 24 h: job count is users.quota; spend is this many dollars
+    # (requested budgets of jobs still running count as already spent).
+    DAILY_USER_QUOTA_USD: float = Field(default=5.0, gt=0)
+    # Budget of one follow-up question (FR-14); LLM_MAX_BUDGET_USD still caps it.
+    ASK_BUDGET_USD: float = Field(default=0.05, gt=0)
+
     # --- object storage (MinIO locally, S3 in prod) — FR-09 uploads ------------
     S3_ENDPOINT_URL: str = "http://localhost:9000"
     S3_ACCESS_KEY: str = Field(

@@ -32,6 +32,8 @@ class ResearchJobInput(BaseModel):
     user_id: str
     question: str
     params: ResearchParams = Field(default_factory=ResearchParams)
+    # FR-03: the plan the user approved; used only when the graph is paused at approval.
+    approved_plan: dict[str, Any] | None = None
 
 
 class RunnerSource(BaseModel):
@@ -124,6 +126,7 @@ def graph_runner(
     to the Planner through ``ctx.settings`` (FR-19)."""
 
     async def run(job: ResearchJobInput, emit: EmitFn) -> RunnerResult:
+        from app.orchestrator.contracts import ResearchPlan
         from app.orchestrator.graph import ResearchJob, run_research
 
         settings: dict[str, Any] = {}
@@ -144,6 +147,9 @@ def graph_runner(
             ctx,
             cancel=cancel,
             checkpointer=checkpointer,
+            approved_plan=(
+                ResearchPlan.model_validate(job.approved_plan) if job.approved_plan else None
+            ),
         )
         return result_from_state(final)
 
