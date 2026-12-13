@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from app.orchestrator.contracts import SourceType
+from app.orchestrator.contracts import Depth, SourceType
 from app.schemas.common import APIModel
 
 
@@ -42,6 +42,7 @@ class ReportListItem(APIModel):
     question: str
     summary: str | None = None
     created_at: datetime
+    depth: Depth | None = None
 
 
 class AskRequest(APIModel):

@@ -59,6 +59,21 @@ async def test_history_lists_newest_first_with_pagination(client: httpx.AsyncCli
     assert [i["question"] for i in page2["items"]] == [QUESTIONS[0]]
 
 
+async def test_history_lists_each_runs_depth(client: httpx.AsyncClient) -> None:
+    for depth in ("quick", "deep"):
+        created = await client.post(
+            "/api/v1/research", json={"question": QUESTIONS[0], "depth": depth}
+        )
+        job_url = f"/api/v1/research/{created.json()['job_id']}"
+        for _ in range(200):
+            if (await client.get(job_url)).json()["status"] == "completed":
+                break
+            await asyncio.sleep(0.02)
+
+    items = (await client.get("/api/v1/reports")).json()["items"]
+    assert sorted(i["depth"] for i in items) == ["deep", "quick"]
+
+
 async def test_history_search_matches_question_and_escapes_wildcards(
     client: httpx.AsyncClient,
 ) -> None:

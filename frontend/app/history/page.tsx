@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
-import { apiClient, type ReportListItem } from "@/lib/api/client";
+import { apiClient, DEPTH_LABELS, type ReportListItem } from "@/lib/api/client";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -110,6 +110,12 @@ export default function HistoryPage() {
                       year: "numeric",
                     })}
                   </span>
+                  {item.depth && (
+                    <>
+                      <span>•</span>
+                      <span>{DEPTH_LABELS[item.depth]}</span>
+                    </>
+                  )}
                 </div>
                 <p className="text-sm font-medium leading-snug">{item.question}</p>
                 {item.summary && (

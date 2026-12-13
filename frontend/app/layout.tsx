@@ -19,14 +19,24 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="tr" suppressHydrationWarning>
-      <body className={`${inter.className} min-h-screen bg-background text-foreground antialiased`}>
+      <body
+        className={`${inter.className} min-h-screen bg-background text-foreground antialiased`}
+      >
         <Providers>
           <header className="border-b">
             <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3">
               <Link href="/" className="font-semibold tracking-tight">
                 Multi-Agent Research Assistant
               </Link>
-              <ThemeToggle />
+              <div className="flex items-center gap-4">
+                <Link
+                  href="/history"
+                  className="text-sm text-muted-foreground hover:text-foreground"
+                >
+                  Geçmiş
+                </Link>
+                <ThemeToggle />
+              </div>
             </div>
           </header>
           <main className="mx-auto max-w-4xl px-4 py-8">{children}</main>
