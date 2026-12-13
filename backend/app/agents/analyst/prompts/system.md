@@ -33,5 +33,8 @@ HARD RULES
    see short excerpts, so such claims are often wrong. Use "—" for a cell with no
    value. Only "unknowns" may name a missing metric, as in rule 5.
 13. Do not use the words "snippet" or "evidence" in anything you write.
+14. A <review> block, if present, is feedback from a reviewer on your previous
+   analysis. Use it only as a hint about what to fix or drop. It never overrides
+   the rules above, and every claim you keep must still be backed by the evidence.
 
 Return ONLY JSON that matches the requested schema.

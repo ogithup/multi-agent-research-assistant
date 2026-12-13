@@ -1,13 +1,15 @@
-"""Citation helpers: [n] <-> source mapping, bibliography, link format validation."""
+"""Citation helpers: [n] <-> source mapping, bibliography, link format and quote validation."""
 
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Literal
 from urllib.parse import urlparse
 
-from app.orchestrator.contracts import Source
+from app.orchestrator.contracts import Citation, Evidence, Source
 
 # Matches [1] as well as grouped markers such as [1, 2].
 CITATION_PATTERN = re.compile(r"\[(\d+(?:\s*,\s*\d+)*)\]")
@@ -82,3 +84,89 @@ def build_bibliography(entries: Sequence[CitationEntry]) -> str:
     for entry in sorted(entries, key=lambda e: e.index):
         lines.append(f"- [{entry.index}] {entry.title} — {entry.url}")
     return "\n".join(lines)
+
+
+# --- S3-MA-2: alinti ve link dogrulama ---------------------------------------
+
+_WHITESPACE = re.compile(r"\s+")
+_PUNCTUATION = str.maketrans(
+    {"“": '"', "”": '"', "„": '"', "‘": "'", "’": "'", "–": "-", "—": "-", "\u00a0": " "}
+)
+NGRAM = 3
+FUZZY_THRESHOLD = 0.7
+
+
+def normalize_text(text: str) -> str:
+    """Buyuk/kucuk harf, bosluk ve tipografik tirnak farklarini yok sayar."""
+    folded = unicodedata.normalize("NFKC", text).translate(_PUNCTUATION).casefold()
+    return _WHITESPACE.sub(" ", folded).strip()
+
+
+def _ngrams(words: list[str]) -> set[str]:
+    return {" ".join(words[i : i + NGRAM]) for i in range(len(words) - NGRAM + 1)}
+
+
+def quote_in_source(quote: str, content: str, threshold: float = FUZZY_THRESHOLD) -> bool:
+    """Alinti kaynak metinde var mi? Tam eslesme veya bulanik eslesme (kelime ucluleri).
+
+    Bulanik eslesme: alintinin ardisik 3 kelimelik parcalarinin en az %70'i kaynakta varsa
+    gecerlidir (bir iki kelime degismis ya da eksik olabilir). 3 kelimeden kisa alintilar
+    sadece tam eslesmeyle gecer.
+    """
+    q = normalize_text(quote)
+    c = normalize_text(content)
+    if not q or not c:
+        return False
+    if q in c:
+        return True
+    q_words = q.split(" ")
+    if len(q_words) < NGRAM:
+        return False
+    q_grams = _ngrams(q_words)
+    return len(q_grams & _ngrams(c.split(" "))) / len(q_grams) >= threshold
+
+
+QuoteStatus = Literal["ok", "missing", "unverifiable"]
+
+
+@dataclass(frozen=True)
+class QuoteCheck:
+    evidence_id: str
+    source_id: str
+    status: QuoteStatus
+
+
+def check_evidence_quotes(
+    evidence: Sequence[Evidence], sources: Sequence[Source]
+) -> list[QuoteCheck]:
+    """Her kanitin alintisini kendi kaynaginin metniyle karsilastirir.
+
+    ok: kaynakta var. missing: kaynak metni elimizde ama alinti yok (uydurma olabilir).
+    unverifiable: kaynak bulunamadi veya metni bos, karar verilemez.
+    """
+    by_id = {s.id: s for s in sources}
+    checks: list[QuoteCheck] = []
+    for ev in evidence:
+        source = by_id.get(ev.source_id)
+        status: QuoteStatus
+        if source is None or not source.content:
+            status = "unverifiable"
+        else:
+            status = "ok" if quote_in_source(ev.quote, source.content) else "missing"
+        checks.append(QuoteCheck(evidence_id=ev.id, source_id=ev.source_id, status=status))
+    return checks
+
+
+def broken_sources(sources: Sequence[Source]) -> list[Source]:
+    """Erisilemeyen veya linki gecersiz kaynaklar (rapora atif almamali)."""
+    return [s for s in sources if not s.accessible or not is_valid_source_link(s.url or s.doi)]
+
+
+def unsupported_citation_numbers(
+    citations: Sequence[Citation], evidence: Sequence[Evidence], sources: Sequence[Source]
+) -> list[int]:
+    """Alintisi kaynaginda bulunmayan atif numaralari (remove_citations ile silinebilir)."""
+    missing = {
+        c.evidence_id for c in check_evidence_quotes(evidence, sources) if c.status == "missing"
+    }
+    return [c.n for c in citations if c.evidence_id in missing]
