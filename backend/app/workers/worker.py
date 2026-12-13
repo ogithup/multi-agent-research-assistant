@@ -45,6 +45,7 @@ def _parse_metrics_port() -> int | None:
 
 async def startup(ctx: dict[str, Any]) -> None:
     """Initialize shared worker resources (DB pool, Redis cancel/pubsub, checkpointer)."""
+    provided = set(ctx)
     settings: Settings = ctx.get("settings") or get_settings()
     ctx["settings"] = settings
     configure_logging(settings)
@@ -101,6 +102,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         start_worker_metrics_server(metrics_port)
         logger.info("worker_metrics_started", port=metrics_port)
 
+    ctx["owned_keys"] = set(ctx) - provided
     logger.info("worker_started", env=settings.ENV, fake_runner=settings.USE_FAKE_RUNNER)
 
 
@@ -109,6 +111,9 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     stack: AsyncExitStack | None = ctx.get("exit_stack")
     if stack is not None:
         await stack.aclose()
+    # `arq --watch` restarts with the same ctx: drop what we built (now closed).
+    for key in ctx.pop("owned_keys", set()):
+        ctx.pop(key, None)
     telemetry.get_tracer().flush()  # send buffered traces before the process exits
     logger.info("worker_stopped")
 

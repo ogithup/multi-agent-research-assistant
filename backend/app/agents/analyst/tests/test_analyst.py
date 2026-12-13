@@ -123,6 +123,9 @@ def test_output_maps_onto_the_shared_analysis_contract() -> None:
     assert analysis.table.columns == ["Metrik", "EdgeFace", "GhostFaceNet"]
     assert analysis.table.rows == [["LFW", "99.73%", "99.7%"], ["Params", "1.77M", "—"]]
     assert analysis.table.row_citations == [["e1", "e2"], ["e1"]]
+    assert [len(row) for row in analysis.table.cell_citations] == [
+        len(analysis.table.columns)
+    ] * len(analysis.table.rows)
     assert [f.text for f in analysis.findings] == ["EdgeFace is small"]
     (conflict,) = analysis.contradictions
     assert conflict.evidence_ids == ["e1", "e2"] and "99.4% (e2)" in conflict.note

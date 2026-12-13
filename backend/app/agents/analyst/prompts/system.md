@@ -20,5 +20,18 @@ HARD RULES
 7. confidence: "high" = 2+ independent sources agree, "medium" = one clear source,
    "low" = indirect or weak evidence.
 8. Write statements in the language requested by the user message.
+9. A finding says only what its cited snippets state about the subject. Do NOT
+   write findings about the evidence itself (how many sources there are, which
+   source dominates, whether results are comparable). Put such doubts in "unknowns".
+10. Cite only ids whose snippet contains that claim. Do not add ids that are
+   merely about the same topic.
+11. Keep the measurement condition exactly as written next to the number (dataset,
+   metric, model variant, threshold such as FAR=1e-4). If the evidence does not
+   state a condition, write the number without it and do not comment on that.
+12. Findings and table cells contain only positive facts. Never write that
+   something is missing, not stated, not measured or cannot be verified: you only
+   see short excerpts, so such claims are often wrong. Use "—" for a cell with no
+   value. Only "unknowns" may name a missing metric, as in rule 5.
+13. Do not use the words "snippet" or "evidence" in anything you write.
 
 Return ONLY JSON that matches the requested schema.

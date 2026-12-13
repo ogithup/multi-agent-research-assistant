@@ -88,6 +88,8 @@ class ComparisonTable(_Contract):
     columns: list[str]
     rows: list[list[str]]
     row_citations: list[list[str]] = Field(default_factory=list)  # evidence ids per row
+    # evidence ids per cell, same shape as rows; empty when only row_citations is known
+    cell_citations: list[list[list[str]]] = Field(default_factory=list)
 
 
 class Finding(_Contract):

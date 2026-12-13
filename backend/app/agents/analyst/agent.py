@@ -147,6 +147,7 @@ def to_analysis(out: AnalystOutput, lang: str = "tr") -> contracts.Analysis:
                     subjects.append(cell.subject)
         rows: list[list[str]] = []
         row_citations: list[list[str]] = []
+        cell_citations: list[list[list[str]]] = []
         for row in out.table_rows:
             by_subject = {cell.subject: cell for cell in row.cells}
             rows.append(
@@ -155,10 +156,20 @@ def to_analysis(out: AnalystOutput, lang: str = "tr") -> contracts.Analysis:
             row_citations.append(
                 list(dict.fromkeys(i for cell in row.cells for i in cell.evidence_ids))
             )
+            cell_citations.append(
+                [
+                    [],
+                    *[
+                        list(by_subject[s].evidence_ids) if s in by_subject else []
+                        for s in subjects
+                    ],
+                ]
+            )
         table = contracts.ComparisonTable(
             columns=["Metrik" if lang == "tr" else "Metric", *subjects],
             rows=rows,
             row_citations=row_citations,
+            cell_citations=cell_citations,
         )
     return contracts.Analysis(
         table=table,

@@ -61,6 +61,19 @@ def make_state(analysis: Analysis | None = None) -> ResearchState:
     return state
 
 
+def test_table_cells_carry_their_own_citations() -> None:
+    state = make_state()
+    analysis = state["analysis"]
+    assert analysis is not None and analysis.table is not None
+    table = analysis.table.model_copy(update={"cell_citations": [[[], ["e1"], ["e2"]]]})
+
+    md = render_table(table, build_citation_map(state), TITLES["tr"])
+
+    assert "| Metrik | EdgeFace | GhostFaceNet |" in md
+    assert "Kaynaklar" not in md
+    assert "| LFW | 99.7% [1] | 99.6% [2] |" in md
+
+
 def _ctx(events: list[AgentEvent], llm: FakeLLM | None = None) -> AgentContext:
     async def sink(event: AgentEvent) -> None:
         events.append(event)
@@ -152,5 +165,5 @@ async def test_analyst_output_renders_through_the_writer() -> None:
     result = await run_v1(make_state(to_analysis(output, "tr")), _ctx([]))
     markdown = result["report"].markdown
     assert "- EdgeFace is small [1]" in markdown
-    assert "| LFW | 99.73% | 99.7% | [1][2] |" in markdown
+    assert "| LFW | 99.73% [1] | 99.7% [2] |" in markdown
     assert "None" not in markdown.split("## Bulgular")[1].split("## Karşılaştırma")[0]
