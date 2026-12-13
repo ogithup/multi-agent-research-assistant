@@ -22,6 +22,7 @@ const mockReports: ReportListResponse["items"] = [
     question: "Mobil cihazlar için yüz tanıma modelleri EdgeFace ve GhostFaceNet'i karşılaştır",
     summary: "Örnek özet (MSW verisi).",
     created_at: "2026-12-03T18:20:00Z",
+    depth: "standard",
   },
 ];
 

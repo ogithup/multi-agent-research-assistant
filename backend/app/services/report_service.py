@@ -82,7 +82,7 @@ async def list_reports(
     )
     rows = (
         await session.execute(
-            select(Report, ResearchJob.question)
+            select(Report, ResearchJob.question, ResearchJob.params)
             .join(ResearchJob, Report.job_id == ResearchJob.id)
             .where(*conditions)
             .order_by(Report.created_at.desc(), Report.id)
@@ -99,8 +99,9 @@ async def list_reports(
                 question=question,
                 summary=report.summary,
                 created_at=report.created_at,
+                depth=params.get("depth"),
             )
-            for report, question in rows
+            for report, question, params in rows
         ],
         total=total or 0,
         page=page,

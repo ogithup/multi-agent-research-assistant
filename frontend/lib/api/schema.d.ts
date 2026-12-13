@@ -484,6 +484,7 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            depth?: components["schemas"]["Depth"] | null;
             /**
              * Id
              * Format: uuid

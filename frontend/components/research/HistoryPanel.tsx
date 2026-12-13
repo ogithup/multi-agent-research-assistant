@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { apiClient } from "@/lib/api/client";
+import { apiClient, DEPTH_LABELS } from "@/lib/api/client";
 
 const PANEL_SIZE = 20;
 
@@ -54,6 +54,7 @@ export function HistoryPanel() {
                     day: "2-digit",
                     month: "short",
                   })}
+                  {item.depth && ` • ${DEPTH_LABELS[item.depth]}`}
                 </span>
               </Link>
             </li>

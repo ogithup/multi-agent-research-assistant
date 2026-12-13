@@ -20,6 +20,12 @@ export type ReportListResponse =
   paths["/api/v1/reports"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ReportListItem = ReportListResponse["items"][number];
 
+export const DEPTH_LABELS: Record<NonNullable<ReportListItem["depth"]>, string> = {
+  quick: "Hızlı",
+  standard: "Standart",
+  deep: "Derin",
+};
+
 // compose and .env.example call it NEXT_PUBLIC_API_BASE_URL; accept both names.
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
 const USE_MOCKS =
