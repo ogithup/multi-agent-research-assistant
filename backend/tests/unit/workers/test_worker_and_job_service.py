@@ -183,3 +183,16 @@ def test_worker_settings_contract() -> None:
     assert run_research_job in WorkerSettings.functions
     assert WorkerSettings.max_jobs >= 1
     assert WorkerSettings.max_tries >= 2
+
+
+async def test_worker_restart_builds_fresh_resources(settings: Settings) -> None:
+    """``arq --watch`` calls shutdown then startup with the same ctx."""
+    ctx: dict[str, Any] = {"settings": settings}
+    await startup(ctx)
+    first = ctx["db"]
+    await shutdown(ctx)
+    assert "db" not in ctx and ctx["settings"] is settings
+
+    await startup(ctx)
+    assert ctx["db"] is not first
+    await shutdown(ctx)
