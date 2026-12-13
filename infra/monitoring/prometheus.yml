@@ -1,0 +1,15 @@
+# Prometheus (S3-FU-4): API ve worker metriklerini toplar. Sadece `make monitoring` ile açılır.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # HTTP istekleri vb. (API süreci)
+  - job_name: mara-api
+    metrics_path: /api/v1/metrics
+    static_configs:
+      - targets: ["api:8000"]
+  # Job süresi/maliyeti, ajan adımları, LLM token/maliyet/hata (işler worker'da koşar)
+  - job_name: mara-worker
+    static_configs:
+      - targets: ["worker:9100"]
