@@ -108,19 +108,26 @@ def render_findings(analysis: Analysis, cmap: CitationMap, t: Titles) -> str:
 
 
 def render_table(table: ComparisonTable | None, cmap: CitationMap, t: Titles) -> str:
-    """The contract keeps citations per row, so they go in a last column."""
+    """Each value carries its own [n]; without per-cell ids they go in a last column."""
     if table is None or not table.rows:
         return t["none"]
-    width = len(table.columns) + 1
-    lines = [
-        "| " + " | ".join([*(_cell(c) for c in table.columns), t["sources"]]) + " |",
-        "|" + "---|" * width,
-    ]
+    per_cell = len(table.cell_citations) == len(table.rows)
+    width = len(table.columns)
+    header = [_cell(c) for c in table.columns] + ([] if per_cell else [t["sources"]])
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
     for index, row in enumerate(table.rows):
-        marks = cmap.cite(table.row_citations[index]) if index < len(table.row_citations) else ""
         cells = [_cell(value) for value in row]
-        cells += ["—"] * (len(table.columns) - len(cells))
-        lines.append("| " + " | ".join([*cells[: len(table.columns)], marks or "—"]) + " |")
+        cells += ["—"] * (width - len(cells))
+        cells = cells[:width]
+        if per_cell:
+            for column, ids in enumerate(table.cell_citations[index][:width]):
+                marks = cmap.cite(ids)
+                if marks:
+                    cells[column] = f"{cells[column]} {marks}"
+        else:
+            ids = table.row_citations[index] if index < len(table.row_citations) else []
+            cells.append(cmap.cite(ids) or "—")
+        lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
 
