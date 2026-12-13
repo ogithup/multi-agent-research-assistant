@@ -11,7 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.errors import ErrorResponse
 from app.db.session import Database
+from app.llm import LLMGateway
 from app.models import User
+from app.rag.embeddings import OllamaEmbeddingProvider
+from app.rag.retriever import HybridRetriever
+from app.services.followup_service import Answerer, ExtractiveAnswerer, LLMAnswerer
 from app.services.runner import ResearchRunner, load_runner
 from app.services.storage import MinioStorage, ObjectStorage
 from app.services.users import get_or_create_user
@@ -74,6 +78,39 @@ def get_storage(request: Request) -> ObjectStorage:
 
 
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
+
+
+def get_answerer(request: Request) -> Answerer:
+    """Follow-up answerer (FR-14); tests preset ``app.state.answerer``."""
+    answerer: Answerer | None = getattr(request.app.state, "answerer", None)
+    if answerer is None:
+        settings: Settings = request.app.state.settings
+        if settings.USE_FAKE_RUNNER:
+            answerer = ExtractiveAnswerer()
+        else:
+
+            def llm_factory() -> LLMGateway:
+                from app import telemetry
+                from app.llm.gateway import LiteLLMProvider
+
+                return telemetry.instrument_gateway(
+                    LLMGateway(LiteLLMProvider(), budget_usd=settings.ASK_BUDGET_USD)
+                )
+
+            answerer = LLMAnswerer(llm_factory)
+        request.app.state.answerer = answerer
+    return answerer
+
+
+def get_retriever(request: Request, user: CurrentUser) -> HybridRetriever | None:
+    """Per-user hybrid retriever; None when the app has no database (some tests)."""
+    db: Database | None = getattr(request.app.state, "db", None)
+    if db is None or db.engine.dialect.name != "postgresql":
+        return None  # pgvector / full-text search need Postgres
+    settings: Settings = request.app.state.settings
+    return HybridRetriever(
+        db, OllamaEmbeddingProvider(settings.OLLAMA_BASE_URL), user_id=str(user.id)
+    )
 
 
 # Reusable OpenAPI error documentation for route decorators.

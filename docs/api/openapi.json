@@ -413,6 +413,7 @@
         "enum": [
           "queued",
           "running",
+          "awaiting_approval",
           "completed",
           "failed",
           "cancelled"
@@ -1770,16 +1771,6 @@
               }
             },
             "description": "Validation error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Planned for a later sprint"
           }
         },
         "summary": "Follow-up question over the report's sources — FR-14",
@@ -1919,16 +1910,6 @@
               }
             },
             "description": "Validation error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Planned for a later sprint"
           }
         },
         "summary": "Agent steps, tokens and timings — FR-20",
@@ -1980,6 +1961,16 @@
               }
             },
             "description": "Validation error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Daily quota exceeded (FR-18)"
           },
           "501": {
             "content": {
@@ -2252,6 +2243,16 @@
             },
             "description": "Not found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Job is not waiting for approval"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2261,16 +2262,6 @@
               }
             },
             "description": "Validation error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Planned for a later sprint"
           }
         },
         "summary": "Approve (optionally edited) plan — FR-03",
@@ -2314,9 +2305,23 @@
             "description": "Not found"
           },
           "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "File too large"
           },
           "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
             "description": "Not a PDF"
           },
           "422": {

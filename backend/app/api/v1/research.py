@@ -18,7 +18,7 @@ from app.api.deps import (
     DbSession,
     get_runner,
 )
-from app.core.errors import NotImplementedYetError
+from app.core.errors import ErrorResponse
 from app.models import JobStatus
 from app.schemas.research import (
     PlanApproveRequest,
@@ -38,7 +38,11 @@ router = APIRouter(prefix="/research", tags=["research"])
     response_model=ResearchCreated,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Start a research job",
-    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+    responses={
+        429: {"model": ErrorResponse, "description": "Daily quota exceeded (FR-18)"},
+        **ERROR_RESPONSES,
+        **NOT_IMPLEMENTED_RESPONSE,
+    },
 )
 async def create_research(
     body: ResearchCreate,
@@ -48,8 +52,14 @@ async def create_research(
     user: CurrentUser,
     runner: Annotated[ResearchRunner, Depends(get_runner)],
 ) -> ResearchCreated:
-    job = await research_service.create_job(session, user, body)
     settings = request.app.state.settings
+    await research_service.check_quota(
+        session,
+        user,
+        requested_budget_usd=body.max_budget_usd,
+        daily_usd=settings.DAILY_USER_QUOTA_USD,
+    )
+    job = await research_service.create_job(session, user, body)
     arq_pool: job_service.ArqQueue | None = getattr(request.app.state, "arq_pool", None)
     if arq_pool is not None:
         await job_service.enqueue_research_job(arq_pool, job.id)
@@ -89,10 +99,36 @@ async def get_research(id: uuid.UUID, session: DbSession, user: CurrentUser) -> 
     "/{id}/plan/approve",
     response_model=ResearchJobRead,
     summary="Approve (optionally edited) plan — FR-03",
-    responses={**ERROR_RESPONSES, **NOT_IMPLEMENTED_RESPONSE},
+    responses={
+        409: {"model": ErrorResponse, "description": "Job is not waiting for approval"},
+        **ERROR_RESPONSES,
+    },
 )
-async def approve_plan(id: uuid.UUID, body: PlanApproveRequest) -> ResearchJobRead:
-    raise NotImplementedYetError("Ships in S3-MU-3")
+async def approve_plan(
+    id: uuid.UUID,
+    body: PlanApproveRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    session: DbSession,
+    user: CurrentUser,
+    runner: Annotated[ResearchRunner, Depends(get_runner)],
+) -> ResearchJobRead:
+    job = await research_service.approve_plan(session, user, id, body.plan)
+    arq_pool: job_service.ArqQueue | None = getattr(request.app.state, "arq_pool", None)
+    if arq_pool is not None:
+        await job_service.enqueue_research_job(arq_pool, job.id, attempt="approved")
+    else:
+        redis_client = getattr(request.app.state, "redis", None)
+        publisher = RedisEventPublisher(redis_client) if redis_client is not None else None
+        background_tasks.add_task(
+            job_service.execute_research_job,
+            request.app.state.db,
+            job.id,
+            runner,
+            timeout_s=request.app.state.settings.JOB_TIMEOUT_SECONDS,
+            publisher=publisher,
+        )
+    return research_service.to_read(job)
 
 
 @router.post(

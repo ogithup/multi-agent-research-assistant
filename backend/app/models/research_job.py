@@ -30,7 +30,7 @@ class ResearchJob(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     question: Mapped[str] = mapped_column(Text)
     params: Mapped[dict[str, Any]] = mapped_column(default=dict)
     plan: Mapped[dict[str, Any] | None]
-    status: Mapped[str] = mapped_column(String(16), default=JobStatus.QUEUED.value)
+    status: Mapped[str] = mapped_column(String(32), default=JobStatus.QUEUED.value)
     cost_usd: Mapped[Decimal] = mapped_column(
         Numeric(10, 4), default=Decimal("0"), server_default="0"
     )

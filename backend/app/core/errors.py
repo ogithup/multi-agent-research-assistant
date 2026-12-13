@@ -80,6 +80,13 @@ class UnsupportedMediaTypeError(AppError):
     code = "UNSUPPORTED_MEDIA_TYPE"
 
 
+class QuotaExceededError(AppError):
+    """FR-18: the user's daily research quota is used up."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "QUOTA_EXCEEDED"
+
+
 class NotImplementedYetError(AppError):
     """Used by contract stubs: the endpoint exists in OpenAPI v1 but ships in a later sprint."""
 

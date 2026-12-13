@@ -9,6 +9,7 @@ import structlog
 from fastapi import APIRouter, BackgroundTasks, File, Request, UploadFile, status
 
 from app.api.deps import ERROR_RESPONSES, CurrentUser, DbSession, Storage
+from app.core.errors import ErrorResponse
 from app.rag.embeddings import OllamaEmbeddingProvider
 from app.schemas.upload import MAX_UPLOAD_BYTES, UploadRead
 from app.services import upload_service
@@ -29,8 +30,8 @@ INDEX_JOB_NAME = "index_upload"
     status_code=status.HTTP_201_CREATED,
     summary="Upload a PDF (≤ 20 MB) to use as a research source",
     responses={
-        413: {"description": "File too large"},
-        415: {"description": "Not a PDF"},
+        413: {"model": ErrorResponse, "description": "File too large"},
+        415: {"model": ErrorResponse, "description": "Not a PDF"},
         **ERROR_RESPONSES,
     },
 )
