@@ -43,6 +43,7 @@ MAX_QUERIES = 6  # graph en fazla 6 sorgu arar (3 x 2)
 MAX_UNSUPPORTED = 8
 
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
+_GROUPED = re.compile(r"[1-9]\d{0,2}(?:(?:\.\d{3})+|(?:,\d{3})+)")  # 10.000 / 1,200,000
 _MESSAGES = {
     "tr": {
         "no_evidence": "kanıtsız iddia",
@@ -60,32 +61,34 @@ _MESSAGES = {
 
 
 # ---------- sayı kontrolü ----------
-def _parse_number(token: str) -> Decimal | None:
-    if re.fullmatch(r"\d{1,3}(?:,\d{3})+", token):
-        token = token.replace(",", "")  # 1,200 -> 1200
-    else:
-        token = token.replace(",", ".")  # 99,73 -> 99.73
-    try:
-        return Decimal(token).normalize()
-    except InvalidOperation:
-        return None
+def _readings(token: str) -> set[Decimal]:
+    """Sayının olası değerleri. "10.000" Türkçede on bin, İngilizcede on olabilir."""
+    texts = [token.replace(",", ".")]  # 99,73 -> 99.73
+    if _GROUPED.fullmatch(token):
+        texts.append(token.replace(".", "").replace(",", ""))  # 1.200 / 1,200 -> 1200
+    values = set()
+    for text in texts:
+        try:
+            values.add(Decimal(text).normalize())
+        except InvalidOperation:
+            continue
+    return values
 
 
 def _all_numbers(text: str) -> set[Decimal]:
-    values = (_parse_number(t) for t in _NUMBER.findall(text))
-    return {v for v in values if v is not None}
+    return {v for token in _NUMBER.findall(text) for v in _readings(token)}
 
 
-def _checkable_numbers(claim: str) -> list[tuple[str, Decimal]]:
+def _checkable_numbers(claim: str) -> list[tuple[str, set[Decimal]]]:
     """İddiadaki kontrol edilecek sayılar. Tek haneli tam sayılar (ör. '2 model') atlanır."""
     found = []
     for token in _NUMBER.findall(claim):
-        value = _parse_number(token)
-        if value is None:
+        values = _readings(token)
+        if not values:
             continue
         if len(token) < 2 and "." not in token and "," not in token:
             continue
-        found.append((token, value))
+        found.append((token, values))
     return found
 
 
@@ -94,7 +97,7 @@ def missing_numbers(claim: str, quotes: list[str]) -> list[str]:
     have: set[Decimal] = set()
     for quote in quotes:
         have |= _all_numbers(quote)
-    return [token for token, value in _checkable_numbers(claim) if value not in have]
+    return [token for token, values in _checkable_numbers(claim) if not values & have]
 
 
 # ---------- kod ile denetim ----------

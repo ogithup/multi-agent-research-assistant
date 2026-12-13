@@ -24,6 +24,7 @@ NO_CITATION_NOTE = "\n\n> Not: Bu cevap kaynaklarla doğrulanamadı."
 UNVERIFIED_NUMBERS_NOTE = "\n\n> Not: Şu sayılar alıntılanan kaynaklarda bulunamadı: {numbers}."
 
 _CITE = re.compile(r"\[(\d{1,3})\]")
+_GROUP = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})+)\]")  # [1, 2]
 _NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 _CITE_FREE_NUMBER_OK = 1  # single digits ("2 model") are too common to verify
 
@@ -104,6 +105,10 @@ class FollowupAnswerer:
 
     @staticmethod
     def check(markdown: str, passages: Sequence[PassageLike]) -> str:
+        # "[1, 2]" -> "[1][2]": the follow-up service only reads single markers.
+        markdown = _GROUP.sub(
+            lambda m: "".join(f"[{n.strip()}]" for n in m.group(1).split(",")), markdown
+        )
         cleaned, used = strip_unknown_citations(markdown, {p.n for p in passages})
         if not used:
             return cleaned + NO_CITATION_NOTE
