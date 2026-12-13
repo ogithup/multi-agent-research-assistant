@@ -11,7 +11,7 @@ API_TYPES := frontend/lib/api/schema.d.ts
 
 .PHONY: help env up up-worker down nuke logs ps sh-api migrate migration \
         install lint fmt typecheck test test-integration seed-cassettes record-cassettes cov gen-api check-api \
-        eval eval-smoke precommit ci
+        eval eval-smoke eval-dashboard eval-baseline monitoring precommit ci
 
 help: ## Komutları listele
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-18s\033[0m %s\n",$$1,$$2}'
@@ -27,11 +27,15 @@ up: env ## Tüm servisleri başlat (postgres, redis, minio, api, web, langfuse)
 up-worker: env ## ARQ worker dahil başlat (Sprint 2+)
 	$(COMPOSE) --profile worker up -d --build
 
+monitoring: env ## Maliyet/kalite paneli: Prometheus + Grafana (http://localhost:3002)
+	$(COMPOSE) --profile monitoring up -d
+	@echo "Grafana: http://localhost:3002  (MARA — maliyet ve kalite)  |  Prometheus: http://localhost:9090"
+
 down: ## Servisleri durdur (veri korunur)
-	$(COMPOSE) --profile worker down
+	$(COMPOSE) --profile worker --profile monitoring down
 
 nuke: ## Servisleri ve TÜM volume'ları sil (DB sıfırlanır)
-	$(COMPOSE) --profile worker down -v --remove-orphans
+	$(COMPOSE) --profile worker --profile monitoring down -v --remove-orphans
 
 logs: ## Logları izle (örn: make logs s=api)
 	$(COMPOSE) logs -f --tail=200 $(s)
@@ -101,6 +105,13 @@ judge ?= lexical
 eval: ## Çalışan API'ye karşı eval: make eval n=3 [depth=quick] [judge=lexical|llm]
 	$(BACKEND) uv run python ../evals/run_eval.py --target api --base-url http://localhost:8000 \
 		--depth $(depth) --judge $(judge) $(if $(n),--limit $(n),) $(if $(ids),--ids $(ids),)
+
+eval-dashboard: ## evals/reports'taki koşulardan maliyet/kalite paneli: evals/reports/dashboard.html
+	$(BACKEND) uv run python ../evals/dashboard.py
+
+# make eval-baseline run=evals/reports/<koşu> spent=0.42   (spent: Console'da görülen $)
+eval-baseline: ## Bir koşudan baseline raporu (evals/reports/baseline-<tarih>.md, repoya girer)
+	$(BACKEND) uv run python ../evals/dashboard.py --baseline ../$(run) $(if $(spent),--spent-usd $(spent),)
 
 # ---------- Toplu ----------
 precommit: ## Tüm dosyalarda pre-commit
