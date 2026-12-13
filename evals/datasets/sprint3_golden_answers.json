@@ -1,52 +1,180 @@
 {
   "dataset_name": "sprint3_golden_answers_v0",
   "owner": "macide",
-  "description": "Sprint 3 icin ilk altin cevaplar. Yalnizca birincil kaynaktan dogrulanan degerler yazildi; dogrulanamayan alanlar 'bilinmiyor' olarak birakildi. Hedef 30 soru; simdilik 4.",
+  "description": "Sprint 3 icin ilk altin cevaplar. Yalnizca birincil kaynaktan dogrulanan degerler yazildi; dogrulanamayan alanlar 'bilinmiyor' olarak birakildi. Hedef 30 soru; simdilik 7.",
   "based_on": "sprint1_eval_draft_v0",
   "questions": [
     {
       "id": "eval_01",
       "golden_summary": "EdgeFace ailesi LFW'de %99.57-99.83 doğruluk verir; EdgeFace-S 3.65M parametre ve 306.11 MFLOPs ile IJB-C'de %95.63'e ulaşır. GhostFaceNetV1-1.3-1 (ArcFace, MS1MV3) LFW'de %99.73, IJB-C'de %94.94 verir (TAR@FAR=1e-4). Cihaz gecikmesi kaynaklarda verilmedi.",
       "key_facts": [
-        {"claim": "EdgeFace-S (gamma=0.5): 3.65M parametre, 306.11 MFLOPs, LFW 99.78%, IJB-C 95.63%", "source": "arXiv 2307.01838"},
-        {"claim": "EdgeFace-XS (gamma=0.6): 1.77M parametre, 154 MFLOPs, LFW 99.73%, IJB-B 92.67%", "source": "arXiv 2307.01838"},
-        {"claim": "EdgeFace-XXS: 1.24M parametre, 94.72 MFLOPs, LFW 99.57%", "source": "arXiv 2307.01838"},
-        {"claim": "GhostFaceNetV1-1.3-1 (ArcFace, MS1MV3): LFW 99.73%, IJB-B 93.12, IJB-C 94.94", "source": "GhostFaceNets, IEEE Access 2023, DOI 10.1109/ACCESS.2023.3266068"}
+        {
+          "claim": "EdgeFace-S (gamma=0.5): 3.65M parametre, 306.11 MFLOPs, LFW 99.78%, IJB-C 95.63%",
+          "source": "arXiv 2307.01838"
+        },
+        {
+          "claim": "EdgeFace-XS (gamma=0.6): 1.77M parametre, 154 MFLOPs, LFW 99.73%, IJB-B 92.67%",
+          "source": "arXiv 2307.01838"
+        },
+        {
+          "claim": "EdgeFace-XXS: 1.24M parametre, 94.72 MFLOPs, LFW 99.57%",
+          "source": "arXiv 2307.01838"
+        },
+        {
+          "claim": "GhostFaceNetV1-1.3-1 (ArcFace, MS1MV3): LFW 99.73%, IJB-B 93.12, IJB-C 94.94",
+          "source": "GhostFaceNets, IEEE Access 2023, DOI 10.1109/ACCESS.2023.3266068"
+        }
       ],
-      "unknown": ["GhostFaceNet varyantlarının parametre ve FLOPs değerleri", "ARM/mobil gecikme değerleri"],
+      "unknown": [
+        "GhostFaceNet varyantlarının parametre ve FLOPs değerleri",
+        "ARM/mobil gecikme değerleri"
+      ],
       "min_sources": 5
     },
     {
       "id": "eval_02",
       "golden_summary": "MobileFaceNet 1 milyondan az parametre, 4.0 MB boyut ve LFW'de %99.55 doğruluk bildirir; en hızlısı bir telefonda 18 ms çıkarım süresine sahiptir. EdgeFace-S/XS ve GhostFaceNet için değerler eval_01'dekiyle aynıdır. MobileFaceNet'in IJB-C TAR@FAR=1e-4 değeri doğrulanmadı.",
       "key_facts": [
-        {"claim": "MobileFaceNet: <1M parametre, 4.0 MB, LFW 99.55%, en hızlısı telefonda 18 ms", "source": "arXiv 1804.07573"},
-        {"claim": "EdgeFace-S: 3.65M parametre, 306.11 MFLOPs, IJB-C 95.63%", "source": "arXiv 2307.01838"},
-        {"claim": "GhostFaceNetV1-1.3-1: IJB-C 94.94 (TAR@FAR=1e-4)", "source": "GhostFaceNets, IEEE Access 2023"}
+        {
+          "claim": "MobileFaceNet: <1M parametre, 4.0 MB, LFW 99.55%, en hızlısı telefonda 18 ms",
+          "source": "arXiv 1804.07573"
+        },
+        {
+          "claim": "EdgeFace-S: 3.65M parametre, 306.11 MFLOPs, IJB-C 95.63%",
+          "source": "arXiv 2307.01838"
+        },
+        {
+          "claim": "GhostFaceNetV1-1.3-1: IJB-C 94.94 (TAR@FAR=1e-4)",
+          "source": "GhostFaceNets, IEEE Access 2023"
+        }
       ],
-      "unknown": ["MobileFaceNet MFLOPs ve IJB-C değeri", "GhostFaceNet varyant parametreleri"],
+      "unknown": [
+        "MobileFaceNet MFLOPs ve IJB-C değeri",
+        "GhostFaceNet varyant parametreleri"
+      ],
       "min_sources": 5
     },
     {
       "id": "eval_07",
       "golden_summary": "FastViT (iPhone 12 Pro gecikmesi): T8 %76.2 top-1 / 0.8 ms, T12 %79.3 / 1.2 ms, SA36 %83.6 / 3.5 ms, MA36 %83.9 / 4.6 ms (damıtmasız). Damıtma ile T8 %77.2, T12 %80.3. 0.8 ms'de MobileOne-S0'dan %4.2 daha iyidir. EfficientFormerV2 ve MobileOne sayıları doğrulanmadı.",
       "key_facts": [
-        {"claim": "FastViT-T8: 76.2% top-1, 0.8 ms (iPhone 12 Pro)", "source": "arXiv 2303.14189"},
-        {"claim": "FastViT-T12: 79.3% top-1, 1.2 ms", "source": "arXiv 2303.14189"},
-        {"claim": "FastViT-SA36: 83.6% / 3.5 ms; MA36: 83.9% / 4.6 ms", "source": "arXiv 2303.14189"},
-        {"claim": "Damıtma ile T8 77.2%, T12 80.3%", "source": "arXiv 2303.14189"}
+        {
+          "claim": "FastViT-T8: 76.2% top-1, 0.8 ms (iPhone 12 Pro)",
+          "source": "arXiv 2303.14189"
+        },
+        {
+          "claim": "FastViT-T12: 79.3% top-1, 1.2 ms",
+          "source": "arXiv 2303.14189"
+        },
+        {
+          "claim": "FastViT-SA36: 83.6% / 3.5 ms; MA36: 83.9% / 4.6 ms",
+          "source": "arXiv 2303.14189"
+        },
+        {
+          "claim": "Damıtma ile T8 77.2%, T12 80.3%",
+          "source": "arXiv 2303.14189"
+        }
       ],
-      "unknown": ["EfficientFormerV2 top-1/gecikme/parametre", "MobileOne değerleri", "FastViT parametre sayıları"],
+      "unknown": [
+        "EfficientFormerV2 top-1/gecikme/parametre",
+        "MobileOne değerleri",
+        "FastViT parametre sayıları"
+      ],
       "min_sources": 5
     },
     {
       "id": "eval_09",
       "golden_summary": "LLM-as-a-Judge'da bilinen yanlılıklar: konum (position), ayrıntı uzunluğu (verbosity) ve kendini kayırma (self-enhancement); ayrıca sınırlı akıl yürütme yeteneği. GPT-4 gibi güçlü yargıçlar insan tercihleriyle %80'in üzerinde uyuşur; bu, insanların birbiriyle uyuşma düzeyidir. Hafifletme teknikleri kaynaklarda ayrıca araştırılmalı.",
       "key_facts": [
-        {"claim": "Üç yanlılık: position, verbosity, self-enhancement", "source": "arXiv 2306.05685"},
-        {"claim": "Güçlü LLM yargıçlar insanlarla >%80 uyuşur, insan-insan uyuşmasıyla aynı düzey", "source": "arXiv 2306.05685"}
+        {
+          "claim": "Üç yanlılık: position, verbosity, self-enhancement",
+          "source": "arXiv 2306.05685"
+        },
+        {
+          "claim": "Güçlü LLM yargıçlar insanlarla >%80 uyuşur, insan-insan uyuşmasıyla aynı düzey",
+          "source": "arXiv 2306.05685"
+        }
       ],
-      "unknown": ["Hafifletme tekniklerinin tam listesi ve etkileri", "Yanlılık oranı sayıları"],
+      "unknown": [
+        "Hafifletme tekniklerinin tam listesi ve etkileri",
+        "Yanlılık oranı sayıları"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_05",
+      "golden_summary": "AWQ, INT4 g128 ayarında WikiText-2 perplexity'de RTN ve GPTQ'dan daha az bozulma verir: Llama-2 7B için FP16 5.47, RTN 5.73, GPTQ 5.69, AWQ 5.60; LLaMA 7B için FP16 5.68, RTN 5.96, GPTQ 6.22, GPTQ-R 5.83, AWQ 5.78. TinyChat ile AWQ, FP16'ya göre 4090'da 2.7-3.9x hızlanma sağlar. SmoothQuant bir W8A8 yöntemidir; AWQ makalesi onun için sayı vermez.",
+      "key_facts": [
+        {
+          "claim": "Llama-2 7B INT4 g128 PPL: FP16 5.47, RTN 5.73, GPTQ 5.69, GPTQ-R 5.63, AWQ 5.60",
+          "source": "arXiv 2306.00978 (Table 4)"
+        },
+        {
+          "claim": "LLaMA 7B INT4 g128 PPL: FP16 5.68, RTN 5.96, GPTQ 6.22, GPTQ-R 5.83, AWQ 5.78",
+          "source": "arXiv 2306.00978 (Table 4)"
+        },
+        {
+          "claim": "TinyChat: RTX 4090'da Llama-2/MPT/Falcon için FP16'ya göre 2.7-3.9x hız",
+          "source": "arXiv 2306.00978 (Sec. 5.4)"
+        },
+        {
+          "claim": "SmoothQuant W8A8 (8-bit ağırlık ve aktivasyon) yaklaşımıdır",
+          "source": "arXiv 2306.00978"
+        }
+      ],
+      "unknown": [
+        "SmoothQuant perplexity ve tokens/s değerleri",
+        "GPTQ ve SmoothQuant VRAM değerleri",
+        "8B modeller için aynı karşılaştırma"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_06",
+      "golden_summary": "Dolaylı prompt injection savunmalarından SecAlign (tercih optimizasyonu), optimizasyonsuz saldırılarda 5 modelde %0 maksimum ASR verir. Optimizasyon tabanlı saldırılarda ASR çoğunlukla %10'un altındadır, ancak Llama-7B için %14'tür; StruQ'nun ASR'sini 4 kattan fazla düşürür. AlpacaEval2 WinRate düşmez (Mistral-7B-Instruct 67.01 -> 69.22; Llama3-8B-Instruct 85.39 -> 85.88). Yanlış pozitif oranı kaynaklarda doğrulanmadı.",
+      "key_facts": [
+        {
+          "claim": "SecAlign: optimizasyonsuz saldırılarda 5 modelde %0 maksimum ASR",
+          "source": "arXiv 2410.05451"
+        },
+        {
+          "claim": "SecAlign optimizasyon tabanlı saldırılarda maks ASR: Mistral-7B-Instruct 1%, Llama3-8B-Instruct 8%, Llama-7B 14%, Mistral-7B 1%, Llama3-8B 9%",
+          "source": "arXiv 2410.05451 (Table 6)"
+        },
+        {
+          "claim": "SecAlign, StruQ'nun ASR'sini 4 kattan fazla azaltır",
+          "source": "arXiv 2410.05451"
+        },
+        {
+          "claim": "Yararlılık: AlpacaEval2 WinRate Mistral-7B-Instruct 67.01 -> 69.22, Llama3-8B-Instruct 85.39 -> 85.88",
+          "source": "arXiv 2410.05451"
+        }
+      ],
+      "unknown": [
+        "Spotlighting ve diğer savunmaların ASR değerleri",
+        "False Positive Rate değerleri",
+        "Web-tarayıcı ajan ortamı için ASR"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_10",
+      "golden_summary": "Türkçe WER için doğrulanmış bir değer bulunamadı; bu soru için güvenilir cevap 'bilinmiyor' olmalıdır. Doğrulanan dil-bağımsız veriler: faster-whisper README'sine göre large-v3-turbo fp16 13 dk sesi 19.155 s'de işler, 2537 MB GPU belleği kullanır; int8 19.591 s ve 1545 MB. LibriSpeech (İngilizce) WER 1.919%.",
+      "key_facts": [
+        {
+          "claim": "large-v3-turbo fp16: 13 dk ses, beam 5, 19.155 s, 2537 MB GPU, WER 1.919% (LibriSpeech clean)",
+          "source": "SYSTRAN/faster-whisper issue #1030 (README tablosu)"
+        },
+        {
+          "claim": "large-v3-turbo int8: 19.591 s, 1545 MB GPU",
+          "source": "SYSTRAN/faster-whisper issue #1030 (README tablosu)"
+        }
+      ],
+      "unknown": [
+        "Türkçe WER (Common Voice / Fleurs)",
+        "Türkçe için RTF",
+        "README donanımı belirtilmemiş, RTF doğrudan türetilmedi"
+      ],
       "min_sources": 4
     }
   ]
