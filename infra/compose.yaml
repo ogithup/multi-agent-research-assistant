@@ -11,6 +11,8 @@ x-backend-env: &backend-env
   S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-minio-secret}
   S3_BUCKET_UPLOADS: uploads
   S3_BUCKET_EXPORTS: exports
+  # Embedding modeli makinede çalışan Ollama'da; konteynerden 127.0.0.1 ona ulaşmaz.
+  OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
   LANGFUSE_HOST: http://langfuse:3000
   LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-pk-lf-local}
   LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-sk-lf-local}
