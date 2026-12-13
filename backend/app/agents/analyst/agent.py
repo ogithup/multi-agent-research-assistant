@@ -55,6 +55,29 @@ def render_evidence(items: list[Any]) -> str:
     return "\n".join(parts)
 
 
+def critique_feedback(critique: contracts.Critique | None) -> str:
+    """Critic'in geri bildirimi (S3-MA-1): ipucu olarak kullanılır, kuralları aşamaz."""
+    if critique is None or critique.verdict == contracts.CritiqueVerdict.APPROVE:
+        return ""
+    lines: list[str] = []
+    if critique.unsupported_claims:
+        lines.append(
+            "Claims the reviewer found unsupported "
+            "(fix them using only the evidence above, or drop them):"
+        )
+        lines += [f"- {c}" for c in critique.unsupported_claims]
+    if critique.gaps:
+        lines.append(
+            "Gaps the reviewer found (fill a gap only if the evidence above answers it, "
+            "otherwise add it to unknowns):"
+        )
+        lines += [f"- {g}" for g in critique.gaps]
+    if not lines:
+        return ""
+    body = "\n".join(lines).replace("</", "<\\/")
+    return f"\n\n<review>\n{body}\n</review>"
+
+
 def _sub_questions(plan: Any) -> list[str]:
     out = []
     for sq in _get(plan, "sub_questions", []) or []:
@@ -220,6 +243,7 @@ class AnalystAgent:
             f"Question: {state['question']}\n"
             f"Sub-questions:\n{subs or '- (none)'}\n\n"
             f"Evidence:\n{render_evidence(evidence)}"
+            f"{critique_feedback(state.get('critique'))}"
         )
 
         try:
