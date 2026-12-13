@@ -94,8 +94,13 @@ check-api: gen-api ## Tipler OpenAPI ile uyumlu mu? (CI bunu çalıştırır)
 eval-smoke: ## Eval koşucusunu sahte hedefle dene (anahtar gerekmez)
 	$(BACKEND) uv run python ../evals/run_eval.py --target fake --limit 3
 
-eval: ## Çalışan API'ye karşı eval: make eval n=5
-	$(BACKEND) uv run python ../evals/run_eval.py --target api --base-url http://localhost:8000 $(if $(n),--limit $(n),)
+# Gerçek deneme: make eval n=1   (derinlik varsayılan quick; bütçe .env'deki LLM_MAX_BUDGET_USD)
+# Sadakati LLM ile ölç: make eval n=3 judge=llm   · Derinlik: make eval n=3 depth=standard
+depth ?= quick
+judge ?= lexical
+eval: ## Çalışan API'ye karşı eval: make eval n=3 [depth=quick] [judge=lexical|llm]
+	$(BACKEND) uv run python ../evals/run_eval.py --target api --base-url http://localhost:8000 \
+		--depth $(depth) --judge $(judge) $(if $(n),--limit $(n),) $(if $(ids),--ids $(ids),)
 
 # ---------- Toplu ----------
 precommit: ## Tüm dosyalarda pre-commit
