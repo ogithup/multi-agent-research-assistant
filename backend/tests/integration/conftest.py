@@ -10,6 +10,11 @@
   Her test temiz bir Redis DB'si alır.
 * DATABASE_URL / REDIS_URL env'leri konteynerlere ayarlanır: Settings, Alembic ve
   worker kodu ek ayar olmadan bunları kullanır.
+* Docker yerine hazır servis kullanmak için (CI service container'ı, lokal kurulum):
+      IT_POSTGRES_URL=postgresql://mara:mara@localhost:5432/mara_it
+      IT_REDIS_URL=redis://localhost:6379/15
+  Postgres kullanıcısı CREATE DATABASE / CREATE EXTENSION yetkisine sahip olmalı.
+  Bu DB ve Redis DB'si testlerde SİLİNİR; geliştirme verinizin olduğu DB'yi vermeyin.
 """
 
 from __future__ import annotations
@@ -100,16 +105,54 @@ def run_alembic(url: str, *args: str) -> subprocess.CompletedProcess[str]:
     )
 
 
+EXTERNAL_PG = os.getenv("IT_POSTGRES_URL", "").strip()
+EXTERNAL_REDIS = os.getenv("IT_REDIS_URL", "").strip()
+
+
 @pytest.fixture(scope="session")
 def docker_ok() -> None:
+    if EXTERNAL_PG and EXTERNAL_REDIS:
+        return
     reason = _docker_available()
     if reason:
         pytest.skip(reason)
 
 
+def _external_postgres(url: str) -> PgInfo:
+    """IT_POSTGRES_URL: eklentileri ve migration testi DB'sini (mara_alembic) hazırla."""
+    from urllib.parse import urlsplit
+
+    import psycopg
+
+    u = urlsplit(url.replace("+asyncpg", "").replace("+psycopg", ""))
+    info = PgInfo(
+        host=u.hostname or "localhost",
+        port=u.port or 5432,
+        user=u.username or "postgres",
+        password=u.password or "",
+        db=(u.path or "/mara_it").lstrip("/"),
+    )
+    with psycopg.connect(info.url(driver=""), autocommit=True) as conn:
+        conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+        conn.execute("CREATE EXTENSION IF NOT EXISTS pg_trgm")
+        exists = conn.execute("SELECT 1 FROM pg_database WHERE datname = 'mara_alembic'").fetchone()
+        if not exists:
+            conn.execute("CREATE DATABASE mara_alembic")
+    return info
+
+
 @pytest.fixture(scope="session")
 def postgres(docker_ok: None) -> Iterator[PgInfo]:
     """Boş, eklentileri kurulu Postgres + pgvector (infra/postgres/init ile aynı)."""
+    if EXTERNAL_PG:
+        info = _external_postgres(EXTERNAL_PG)
+        old = _set_env("DATABASE_URL", info.url())
+        try:
+            yield info
+        finally:
+            _restore_env("DATABASE_URL", old)
+        return
+
     from testcontainers.postgres import PostgresContainer
 
     with PostgresContainer(
@@ -155,6 +198,14 @@ def migrated_postgres(postgres: PgInfo) -> PgInfo:
 
 @pytest.fixture(scope="session")
 def redis_url(docker_ok: None) -> Iterator[str]:
+    if EXTERNAL_REDIS:
+        old = _set_env("REDIS_URL", EXTERNAL_REDIS)
+        try:
+            yield EXTERNAL_REDIS
+        finally:
+            _restore_env("REDIS_URL", old)
+        return
+
     from testcontainers.redis import RedisContainer
 
     with RedisContainer(REDIS_IMAGE) as rc:

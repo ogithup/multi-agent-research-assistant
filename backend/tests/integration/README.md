@@ -17,8 +17,28 @@ make test                    # birim testler: bu klasör otomatik atlanır
 | `seed.py` | `SeedProvider`: kaseti anahtarsız üretmek için sentetik cevaplar |
 | `fixture_tools.py` | Rumeysa'nın `tests/fixtures/sources` verisiyle `web_search` / `fetch` / `pdf` |
 | `test_worker_e2e.py` | Worker yolu uçtan uca, trace ağacı, checkpoint'ten devam, iptal, erişilemeyen kaynak, LLM kesintisi |
+| `test_resilience.py` | **S3-FU-3**: API ve worker ayrı süreçte; worker SIGKILL → checkpoint'ten devam (NFR-06), ilk SSE olayı ≤ 2 sn (NFR-03), iptal ≤ 5 sn (FR-16) |
+| `stack_worker.py` | `test_resilience.py`'nin alt süreç worker'ı: üretim worker'ı + kaset LLM + bekletilebilir rol |
 | `test_infra_smoke.py` | pgvector/pg_trgm, Alembic upgrade↔downgrade + tek head, Redis Pub/Sub |
 | `cassettes/*.json` | Kayıtlı cevaplar (elle düzenlemeyin) |
+
+## Docker'sız çalıştırma
+
+Hazır bir Postgres (pgvector kurulu) ve Redis varsa testcontainers yerine onları kullanın:
+
+```bash
+IT_POSTGRES_URL=postgresql://mara:mara@localhost:5432/mara_it \
+IT_REDIS_URL=redis://localhost:6379/15 make test-integration
+```
+
+Bu DB ve Redis DB'si testlerde silinir; geliştirme verinizin olduğu DB'yi vermeyin.
+
+## Dayanıklılık ölçümleri
+
+`test_resilience.py` süreleri `-s` ile basar; `RESILIENCE_REPORT=dosya.jsonl` verilirse JSON olarak
+da yazar. Ölü worker'ın işi, arq'ın `in_progress` anahtarı (job_timeout + 10 sn) dolunca başka
+worker'a geçer. Testte job_timeout 8 sn; **üretimde 630 sn olduğu için çöken bir iş ~11 dk sonra
+devam eder.**
 
 ## Kasetler
 
