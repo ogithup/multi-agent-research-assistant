@@ -1,0 +1,211 @@
+# Eval iş akışı (S3-FU-2 · sahibi: Furkan).
+#
+# Para harcadığı için GECE OTOMATİK ÇALIŞMAZ. Sadece:
+#   1) Elle: Actions → Eval → "Run workflow" (soru sayısı, derinlik, yargıç seçilir)
+#   2) Ajan talimatları (agents/**/prompts) veya model eşlemesi (llm/models.yaml) değişen PR'larda
+#      küçük bir eval; sonuç PR'a yorum olarak yazılır. Taslak PR'da ve "skip-eval" etiketinde atlanır.
+#
+# Gereken repo secret'ları (Settings → Secrets and variables → Actions):
+#   ANTHROPIC_API_KEY, TAVILY_API_KEY
+# Secret yoksa (ya da PR fork'tan geliyorsa) iş para harcamadan atlanır.
+#
+# Harcama sınırı: her iş LLM_PROFILE=haiku ve LLM_MAX_BUDGET_USD=0.25 ile koşar;
+# en kötü durum ≈ soru sayısı × 0.25 $ (+ --judge llm seçildiyse yargıç için en fazla 0.10 $).
+name: Eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      n:
+        description: "Soru sayısı (1–10)"
+        default: "3"
+        required: true
+      depth:
+        description: "Araştırma derinliği"
+        type: choice
+        options: [quick, standard, deep]
+        default: quick
+      judge:
+        description: "Sadakat yargıcı (llm: ücretli, en fazla 0.10 $)"
+        type: choice
+        options: [lexical, llm]
+        default: lexical
+      dry_run:
+        description: "Sahte mod (USE_FAKE_RUNNER=true): anahtarsız, 0 $ — iş akışını denemek için"
+        type: boolean
+        default: false
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "backend/app/agents/**/prompts/**"
+      - "backend/app/llm/models.yaml"
+
+concurrency:
+  group: eval-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true   # yeni push gelince eski koşu iptal: iki kez ödemeyelim
+
+permissions:
+  contents: read
+  pull-requests: write   # sonuç yorumu
+
+env:
+  PR_N: "3"                 # PR'larda soru sayısı
+  JOB_BUDGET_USD: "0.25"    # iş başına üst sınır
+  JUDGE_BUDGET_USD: "0.10"  # --judge llm için tüm koşunun üst sınırı
+
+jobs:
+  eval:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.pull_request.draft &&
+       !contains(github.event.pull_request.labels.*.name, 'skip-eval'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: mara
+          POSTGRES_PASSWORD: mara
+          POSTGRES_DB: mara
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U mara -d mara" --health-interval 3s
+          --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 3s
+          --health-timeout 3s --health-retries 20
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: dev
+      LOG_JSON: "false"
+      TELEMETRY_ENABLED: "false"
+      DATABASE_URL: postgresql+asyncpg://mara:mara@localhost:5432/mara
+      REDIS_URL: redis://localhost:6379/0
+      LLM_PROFILE: haiku
+      FEATURE_CRITIC: "false"
+      FEATURE_MEMORY: "false"
+      FEATURE_PLAN_APPROVAL: "false"
+      JOB_TIMEOUT_SECONDS: "600"
+    steps:
+      - name: Ayarlar
+        id: cfg
+        working-directory: .
+        env:
+          HAS_KEYS: ${{ secrets.ANTHROPIC_API_KEY != '' && secrets.TAVILY_API_KEY != '' }}
+          IN_N: ${{ inputs.n }}
+          IN_DEPTH: ${{ inputs.depth }}
+          IN_JUDGE: ${{ inputs.judge }}
+          IN_DRY: ${{ inputs.dry_run }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            n="$IN_N"; depth="$IN_DEPTH"; judge="$IN_JUDGE"; dry="$IN_DRY"
+          else
+            n="$PR_N"; depth=quick; judge=lexical; dry=false
+          fi
+          case "$n" in ''|*[!0-9]*) echo "::error::n sayı olmalı"; exit 1;; esac
+          if [ "$n" -lt 1 ] || [ "$n" -gt 10 ]; then echo "::error::n 1–10 arası olmalı"; exit 1; fi
+          run=true
+          if [ "$dry" != "true" ] && [ "$HAS_KEYS" != "true" ]; then
+            echo "::notice::ANTHROPIC_API_KEY / TAVILY_API_KEY secret'ı yok (ya da fork PR): eval atlandı, harcama yok."
+            run=false
+          fi
+          if [ "$dry" = "true" ] && [ "$judge" = "llm" ]; then judge=lexical; fi
+          {
+            echo "n=$n"; echo "depth=$depth"; echo "judge=$judge"; echo "dry=$dry"; echo "run=$run"
+          } >> "$GITHUB_OUTPUT"
+          echo "Soru: $n · derinlik: $depth · yargıç: $judge · sahte: $dry · iş başına ≤ $JOB_BUDGET_USD \$"
+
+      - uses: actions/checkout@v7
+        if: steps.cfg.outputs.run == 'true'
+      - uses: astral-sh/setup-uv@v7
+        if: steps.cfg.outputs.run == 'true'
+        with:
+          version: "0.5.x"
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Python 3.12 + bağımlılıklar
+        if: steps.cfg.outputs.run == 'true'
+        run: uv python install 3.12 && uv sync --frozen
+
+      - name: Veritabanı (eklentiler + migration)
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          PGPASSWORD=mara psql -h localhost -U mara -d mara \
+            -c "CREATE EXTENSION IF NOT EXISTS vector" -c "CREATE EXTENSION IF NOT EXISTS pg_trgm"
+          uv run alembic upgrade head
+
+      - name: API + worker'ı başlat
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          USE_FAKE_RUNNER: ${{ steps.cfg.outputs.dry }}
+          LLM_MAX_BUDGET_USD: ${{ env.JOB_BUDGET_USD }}
+          ANTHROPIC_API_KEY: ${{ steps.cfg.outputs.dry != 'true' && secrets.ANTHROPIC_API_KEY || '' }}
+          TAVILY_API_KEY: ${{ steps.cfg.outputs.dry != 'true' && secrets.TAVILY_API_KEY || '' }}
+        run: |
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/api.log 2>&1 &
+          nohup uv run arq app.workers.worker.WorkerSettings > /tmp/worker.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/api/v1/health > /dev/null; then echo "API hazır"; exit 0; fi
+            sleep 2
+          done
+          echo "::error::API 2 dakikada açılmadı"; tail -50 /tmp/api.log; exit 1
+
+      - name: Eval
+        if: steps.cfg.outputs.run == 'true'
+        env:
+          LLM_MAX_BUDGET_USD: ${{ env.JOB_BUDGET_USD }}
+          EVAL_JUDGE_BUDGET_USD: ${{ env.JUDGE_BUDGET_USD }}
+          ANTHROPIC_API_KEY: ${{ steps.cfg.outputs.judge == 'llm' && secrets.ANTHROPIC_API_KEY || '' }}
+        run: |
+          uv run python ../evals/run_eval.py --target api --base-url http://127.0.0.1:8000 \
+            --limit "${{ steps.cfg.outputs.n }}" --depth "${{ steps.cfg.outputs.depth }}" \
+            --judge "${{ steps.cfg.outputs.judge }}" --concurrency 1 --timeout 600 \
+            --yes --out-dir "$GITHUB_WORKSPACE/eval-out"
+          cat "$GITHUB_WORKSPACE/eval-out/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Loglar
+        if: failure() && steps.cfg.outputs.run == 'true'
+        run: |
+          echo "--- api ---"; tail -100 /tmp/api.log || true
+          echo "--- worker ---"; tail -200 /tmp/worker.log || true
+
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.cfg.outputs.run == 'true'
+        with:
+          name: eval-${{ github.run_id }}
+          path: |
+            eval-out/
+            /tmp/api.log
+            /tmp/worker.log
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: PR'a sonuç yorumu
+        if: always() && github.event_name == 'pull_request' && steps.cfg.outputs.run == 'true'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const fs = require('fs');
+            const marker = '<!-- mara-eval -->';
+            const path = `${process.env.GITHUB_WORKSPACE}/eval-out/summary.md`;
+            const run = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            let body = fs.existsSync(path)
+              ? fs.readFileSync(path, 'utf8')
+              : `Eval tamamlanamadı, ayrıntılar: ${run}`;
+            if (body.length > 60000) body = body.slice(0, 60000) + '\n…(kısaltıldı)';
+            body = `${marker}\n${body}\n\n_Koşu: ${run} · Kalite kapısı bilgi amaçlı; PR'ı engellemez._`;
+            const { data: comments } = await github.rest.issues.listComments({
+              ...context.repo, issue_number: context.issue.number, per_page: 100,
+            });
+            const old = comments.find(c => c.body && c.body.includes(marker));
+            if (old) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: old.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...context.repo, issue_number: context.issue.number, body });
+            }
