@@ -2316,6 +2316,9 @@
           "413": {
             "description": "File too large"
           },
+          "415": {
+            "description": "Not a PDF"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -2325,16 +2328,6 @@
               }
             },
             "description": "Validation error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Planned for a later sprint"
           }
         },
         "summary": "Upload a PDF (≤ 20 MB) to use as a research source",

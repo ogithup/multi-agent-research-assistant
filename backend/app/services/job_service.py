@@ -14,7 +14,7 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from decimal import Decimal
 from typing import Any, Protocol
 
@@ -327,8 +327,12 @@ async def execute_research_job(
     cancel_signal: CancelSignal | None = None,
     allow_resume: bool = False,
     publisher: EventPublisher | None = None,
+    on_report_stored: Callable[[uuid.UUID], Awaitable[object]] | None = None,
 ) -> JobStatus | None:
     """Execute one research job end to end and persist its terminal state.
+
+    ``on_report_stored(report_id)`` runs after a successful store (e.g. long-term memory);
+    its failure is logged and never changes the job's outcome.
 
     Never raises: timeouts, cancellations, budget stops and runner errors are
     recorded on ``research_jobs`` and emitted to ``job_events`` / Redis Pub/Sub.
@@ -406,6 +410,11 @@ async def execute_research_job(
                 trace.update(metadata={"status": "failed", "error_code": "PERSISTENCE_ERROR"})
                 return JobStatus.FAILED
 
+            if on_report_stored is not None:
+                try:
+                    await on_report_stored(report_id)
+                except Exception:
+                    logger.warning("on_report_stored_failed", exc_info=True)
             _record_metrics(JobStatus.COMPLETED, depth, started, result.cost_usd)
             trace.update(
                 output={

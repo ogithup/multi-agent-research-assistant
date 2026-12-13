@@ -20,10 +20,13 @@ from app import telemetry
 from app.core.config import Settings, get_settings
 from app.core.logging import configure_logging
 from app.db.session import Database
+from app.memory import LongTermMemory
 from app.orchestrator.checkpointer import open_checkpointer
 from app.orchestrator.events import RedisCancelSignal
-from app.services import job_service
+from app.rag.embeddings import OllamaEmbeddingProvider
+from app.services import job_service, upload_service
 from app.services.runner import ResearchRunner, load_runner
+from app.services.storage import MinioStorage
 from app.telemetry.metrics import start_worker_metrics_server
 from app.workers.publisher import RedisEventPublisher
 
@@ -71,11 +74,26 @@ async def startup(ctx: dict[str, Any]) -> None:
             open_checkpointer(settings.DATABASE_URL)
         )
 
+    if "embeddings" not in ctx:
+        ctx["embeddings"] = OllamaEmbeddingProvider(settings.OLLAMA_BASE_URL)
+
+    if "storage" not in ctx:
+        ctx["storage"] = MinioStorage.from_settings(settings)
+
+    if "memory" not in ctx and settings.FEATURE_MEMORY and "db" in ctx:
+        ctx["memory"] = LongTermMemory(
+            ctx["db"],
+            ctx["embeddings"],
+            top_k=settings.MEMORY_TOP_K,
+            max_distance=settings.MEMORY_MAX_DISTANCE,
+        )
+
     if "runner" not in ctx:
         ctx["runner"] = load_runner(
             settings,
             cancel=ctx.get("cancel_signal"),
             checkpointer=ctx.get("checkpointer"),
+            memory=ctx.get("memory"),
         )
 
     metrics_port = _parse_metrics_port()
@@ -104,6 +122,7 @@ async def run_research_job(ctx: dict[str, Any], job_id: str) -> str:
     cancel_signal = ctx.get("cancel_signal")
     publisher = ctx.get("publisher")
     job_try = int(ctx.get("job_try", 1))
+    memory: LongTermMemory | None = ctx.get("memory")
 
     final_status = await job_service.execute_research_job(
         db,
@@ -113,14 +132,27 @@ async def run_research_job(ctx: dict[str, Any], job_id: str) -> str:
         cancel_signal=cancel_signal,
         allow_resume=job_try > 1,
         publisher=publisher,
+        on_report_stored=memory.remember if memory is not None else None,
     )
     return final_status.value if final_status is not None else "missing"
+
+
+async def index_upload(ctx: dict[str, Any], upload_id: str) -> bool:
+    """ARQ task: chunk + embed an uploaded PDF (FR-09). Safe to retry (idempotent)."""
+    settings: Settings = ctx["settings"]
+    return await upload_service.index_upload(
+        ctx["db"],
+        ctx["storage"],
+        ctx["embeddings"],
+        uuid.UUID(upload_id),
+        embedding_version=settings.EMBEDDING_VERSION,
+    )
 
 
 class WorkerSettings:
     """Configuration class discovered by ``arq app.workers.worker.WorkerSettings``."""
 
-    functions: ClassVar[list[Any]] = [run_research_job]
+    functions: ClassVar[list[Any]] = [run_research_job, index_upload]
     on_startup = startup
     on_shutdown = shutdown
     redis_settings = RedisSettings.from_dsn(_DEFAULT_SETTINGS.REDIS_URL)
