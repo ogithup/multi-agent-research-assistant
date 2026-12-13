@@ -121,3 +121,8 @@ def test_strip_unknown_citations_keeps_order_and_dedupes() -> None:
 def test_unverified_numbers_ignores_single_digits_and_commas() -> None:
     ps = [P(1, "3.65 million params")]
     assert unverified_numbers("3,65 million and 2 models [1]", ps, [1]) == []
+
+
+def test_grouped_citations_are_split_and_accepted() -> None:
+    passages = [P(1, "a"), P(2, "b")]
+    assert FollowupAnswerer.check("Hızlıdır [1, 2].", passages) == "Hızlıdır [1][2]."

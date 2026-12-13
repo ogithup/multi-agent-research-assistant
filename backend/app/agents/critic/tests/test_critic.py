@@ -225,3 +225,19 @@ async def test_no_analysis_is_approved_without_llm_call() -> None:
     critique = await run(state, llm)
     assert critique.verdict == CritiqueVerdict.APPROVE
     assert llm.calls == []
+
+
+@pytest.mark.parametrize(
+    ("claim", "quote"),
+    [
+        ("Sistem 10.000 istek işler", "handles 10,000 requests"),
+        ("Bellek 1.200 MB", "uses 1200 MB"),
+        ("Eşik 3,141 olarak seçildi", "a threshold of 3.141"),
+    ],
+)
+def test_turkish_number_writing_is_not_reported_missing(claim: str, quote: str) -> None:
+    assert missing_numbers(claim, [quote]) == []
+
+
+def test_grouped_number_that_differs_is_still_reported() -> None:
+    assert missing_numbers("Sistem 10.000 istek işler", ["handles 1,000 requests"]) == ["10.000"]
