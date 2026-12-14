@@ -25,6 +25,8 @@ async def test_pdf_uses_safe_download_and_preserves_page_numbers(
         assert request.url.host == "93.184.216.34"
         assert request.headers["host"] == "paper.example"
         assert request.extensions["sni_hostname"] == "paper.example"
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
         return httpx.Response(
             200,
             headers={"Content-Type": "application/octet-stream"},
