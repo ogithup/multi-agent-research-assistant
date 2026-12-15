@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from app.tools import crawl_policy as policy
+from app.tools import fetch
 from app.tools.crawl_policy import CrawlPolicy, parse_robots
 from app.tools.fetch import FetchError, FetchTool
 
@@ -74,6 +75,64 @@ async def test_unavailable_robots_prevents_fetch(status: int) -> None:
         await FetchTool(transport=httpx.MockTransport(handler)).run(
             url="https://paper.example/page"
         )
+
+
+@pytest.mark.usefixtures("local_site")
+@pytest.mark.parametrize("status", [401, 403])
+async def test_restricted_robots_does_not_determine_source_access(status: int) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path in {"/robots.txt", "/restricted"}:
+            return _response(status)
+        return _response(200, b"Public summary", **{"Content-Type": "text/plain"})
+
+    tool = FetchTool(transport=httpx.MockTransport(handler))
+    assert (await tool.run(url="https://paper.example/page")).text == "Public summary"
+    with pytest.raises(FetchError, match=rf"HTTP {status} \(restricted source\)"):
+        await tool.run(url="https://paper.example/restricted")
+
+
+@pytest.mark.usefixtures("local_site")
+@pytest.mark.parametrize("wait_budget_exhausted", [False, True])
+async def test_crawl_delay_has_a_separate_bounded_wait(
+    monkeypatch: pytest.MonkeyPatch, wait_budget_exhausted: bool
+) -> None:
+    visits: list[str] = []
+    delays: list[float] = []
+    loop = asyncio.get_running_loop()
+    real_clock = loop.time
+    elapsed = 0.0
+    monkeypatch.setattr(loop, "time", lambda: real_clock() + elapsed)
+
+    async def wait_turn(self: CrawlPolicy, url: httpx.URL, crawl_delay: float = 0) -> None:
+        nonlocal elapsed
+        delays.append(crawl_delay)
+        if crawl_delay:
+            elapsed += crawl_delay
+            # Let the event loop process any deadline that expired during the crawl delay.
+            await asyncio.sleep(0.001)
+
+    monkeypatch.setattr(CrawlPolicy, "wait_turn", wait_turn)
+    if wait_budget_exhausted:
+        monkeypatch.setattr(fetch, "_CRAWL_WAIT_ALLOWANCE", 0.0)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        visits.append(request.url.path)
+        if request.url.path == "/robots.txt":
+            return _response(200, b"User-agent: *\nCrawl-delay: 15\n")
+        return _response(200, b"%PDF-1.7\n", **{"Content-Type": "application/pdf"})
+
+    tool = FetchTool(transport=httpx.MockTransport(handler))
+    url = "https://paper.example/article.pdf"
+    if wait_budget_exhausted:
+        with pytest.raises(FetchError, match="deadline including crawl waits"):
+            await tool.download_pdf(url=url)
+        assert visits == ["/robots.txt"]
+        assert delays == [0, 15]
+    else:
+        assert await tool.download_pdf(url=url) == (url, b"%PDF-1.7\n")
+        assert await tool.download_pdf(url=url) == (url, b"%PDF-1.7\n")
+        assert visits == ["/robots.txt", "/article.pdf", "/article.pdf"]
+        assert delays == [0, 15, 15]
 
 
 @pytest.mark.usefixtures("local_site")
