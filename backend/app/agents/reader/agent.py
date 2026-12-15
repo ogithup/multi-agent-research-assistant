@@ -7,8 +7,9 @@ from itertools import zip_longest
 from urllib.parse import urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
-from app.agents.base import AgentContext, ToolRegistryLike
+from app.agents.base import AgentContext
 from app.agents.reader.evidence import EvidenceDocument, content_blocks, select_evidence
+from app.agents.reader.guard import ReaderTools
 from app.agents.reader.retrieval import prefer_retrieved_passages
 from app.orchestrator.contracts import (
     AgentError,
@@ -32,7 +33,7 @@ def _pdf_blocks(result: PdfResult) -> list[tuple[str, str]]:
     return [(f"page {page.number}", page.text) for page in result.pages]
 
 
-async def _read_blocks(tools: ToolRegistryLike, url: str) -> list[tuple[str, str]]:
+async def _read_blocks(tools: ReaderTools, url: str) -> list[tuple[str, str]]:
     parts = urlsplit(url)
     is_arxiv = (
         parts.hostname in {"arxiv.org", "www.arxiv.org"}
@@ -72,9 +73,9 @@ class ReaderAgent:
     name = "reader"
 
     async def run(self, state: ResearchState, ctx: AgentContext) -> dict[str, object]:
-        tools = ctx.tools
-        if tools is None:
+        if ctx.tools is None:
             raise RuntimeError("Reader requires a tool registry")
+        tools = ReaderTools(ctx.tools)
         plan = state["plan"]
         questions = {item.id: item for item in plan.sub_questions} if plan else {}
         sources = {source.url: source for source in state["sources"]}
@@ -154,7 +155,7 @@ class ReaderAgent:
                 )
             evidence.extend(
                 await select_evidence(
-                    ctx,
+                    ctx.llm,
                     sub_question_id,
                     question,
                     sub_question.queries if sub_question else [],

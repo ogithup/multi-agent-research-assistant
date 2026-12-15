@@ -68,7 +68,7 @@ async def test_reader_matches_turkish_sub_question_once_for_two_english_sources(
 
     assert not result["errors"]
     assert [call["role"] for call in llm.calls] == ["reader"]
-    assert llm.calls[0]["prompt"] == _TURKISH
+    assert llm.calls[0]["prompt"] == f"<document>\n{_TURKISH}\n</document>"
     evidence = {(item.quote, item.location, item.sub_question_id) for item in result["evidence"]}
     assert evidence == {
         (_ACCURACY, "page 3", "q1"),
