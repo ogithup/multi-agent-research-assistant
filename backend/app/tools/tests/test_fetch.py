@@ -1,11 +1,12 @@
 import asyncio
 import gzip
 import socket
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 
 import httpx
 import pytest
 
+from app.tools import crawl_policy as policy
 from app.tools.fetch import FetchError, FetchTool
 
 _HOST = "paper.example"
@@ -15,6 +16,7 @@ _PUBLIC_IP = "93.184.216.34"
 
 @pytest.fixture
 async def fake_dns(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
+    monkeypatch.setattr(policy, "_MIN_INTERVAL", 0.0)
     records = {_HOST: [_PUBLIC_IP]}
 
     async def getaddrinfo(
@@ -33,6 +35,18 @@ async def fake_dns(monkeypatch: pytest.MonkeyPatch) -> dict[str, list[str]]:
 
 def _forbidden_request(request: httpx.Request) -> httpx.Response:
     raise AssertionError(f"An outbound request was made to {request.url}")
+
+
+def _mock_site(
+    handler: Callable[[httpx.Request], httpx.Response | Awaitable[httpx.Response]],
+) -> httpx.MockTransport:
+    async def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/robots.txt":
+            return httpx.Response(404)
+        result = handler(request)
+        return result if isinstance(result, httpx.Response) else await result
+
+    return httpx.MockTransport(respond)
 
 
 def _text_response(body: bytes, **headers: str) -> httpx.Response:
@@ -61,7 +75,7 @@ async def test_fetch_pins_address_and_extracts_html(fake_dns: dict[str, list[str
             stream=httpx.ByteStream(html.encode("utf-8")),
         )
 
-    result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
+    result = await FetchTool(transport=_mock_site(handler)).run(url=_PAGE)
     assert result.url == _PAGE
     assert result.content_type == "text/html"
     assert "Edge devices use smaller models" in result.text
@@ -77,7 +91,7 @@ async def test_fetch_accepts_public_ipv6(fake_dns: dict[str, list[str]]) -> None
         assert request.headers["host"] == _HOST
         return _text_response(b"Verification benchmark")
 
-    result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
+    result = await FetchTool(transport=_mock_site(handler)).run(url=_PAGE)
     assert result.text == "Verification benchmark"
 
 
@@ -97,7 +111,7 @@ async def test_fetch_falls_back_to_verified_ipv4(
             raise failure("Connection unavailable")
         return _text_response(b"Verification benchmark")
 
-    result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
+    result = await FetchTool(transport=_mock_site(handler)).run(url=_PAGE)
     assert result.text == "Verification benchmark"
     assert attempts == [ipv6, _PUBLIC_IP]
 
@@ -115,7 +129,7 @@ async def test_fetch_reads_chunked_gzip_members(fake_dns: dict[str, list[str]]) 
             200, headers={"Content-Type": "text/plain", "Content-Encoding": "gzip"}, stream=Chunks()
         )
 
-    result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
+    result = await FetchTool(transport=_mock_site(handler)).run(url=_PAGE)
     assert result.text == "Research benchmark"
 
 
@@ -131,7 +145,7 @@ async def test_fetch_rejects_invalid_or_oversize_gzip(
     fake_dns: dict[str, list[str]], body: bytes, message: str
 ) -> None:
     assert len(body) < 100
-    transport = httpx.MockTransport(lambda _: _text_response(body, **{"Content-Encoding": "gzip"}))
+    transport = _mock_site(lambda _: _text_response(body, **{"Content-Encoding": "gzip"}))
     with pytest.raises(FetchError, match=message):
         await FetchTool(max_bytes=100, transport=transport).run(url=_PAGE)
 
@@ -176,7 +190,7 @@ async def test_fetch_pins_each_redirect_target(fake_dns: dict[str, list[str]]) -
         assert request.extensions["sni_hostname"] == final_host
         return _text_response(b"Verification benchmark")
 
-    result = await FetchTool(transport=httpx.MockTransport(handler)).run(url=_PAGE)
+    result = await FetchTool(transport=_mock_site(handler)).run(url=_PAGE)
     assert requested_hosts == [_HOST, final_host]
     assert result.url == f"https://{final_host}/saved"
 
@@ -190,7 +204,7 @@ async def test_fetch_blocks_redirect_to_private_address(fake_dns: dict[str, list
         requested_hosts.append(request.headers["host"])
         return httpx.Response(302, headers={"Location": f"https://{blocked_host}/article"})
 
-    tool = FetchTool(transport=httpx.MockTransport(handler))
+    tool = FetchTool(transport=_mock_site(handler))
     with pytest.raises(FetchError, match="public"):
         await tool.run(url=_PAGE)
     assert requested_hosts == [_HOST]
@@ -203,7 +217,7 @@ async def test_fetch_limits_redirects(fake_dns: dict[str, list[str]]) -> None:
         requests.append(request)
         return httpx.Response(302, headers={"Location": "/article"})
 
-    tool = FetchTool(transport=httpx.MockTransport(handler))
+    tool = FetchTool(transport=_mock_site(handler))
     with pytest.raises(FetchError, match="redirect limit"):
         await tool.run(url=_PAGE)
     assert len(requests) == 4
@@ -224,7 +238,7 @@ async def test_fetch_rejects_bad_responses(
     response_factory: Callable[[], httpx.Response],
     message: str,
 ) -> None:
-    tool = FetchTool(max_bytes=4, transport=httpx.MockTransport(lambda _: response_factory()))
+    tool = FetchTool(max_bytes=4, transport=_mock_site(lambda _: response_factory()))
     with pytest.raises(FetchError, match=message):
         await tool.run(url=_PAGE)
 
@@ -244,7 +258,7 @@ async def test_fetch_deadline_cancels_stream(fake_dns: dict[str, list[str]]) -> 
     def handler(_: httpx.Request) -> httpx.Response:
         return httpx.Response(200, headers={"Content-Type": "text/plain"}, stream=SlowBody())
 
-    tool = FetchTool(timeout_seconds=0.1, transport=httpx.MockTransport(handler))
+    tool = FetchTool(timeout_seconds=0.1, transport=_mock_site(handler))
     with pytest.raises(FetchError, match="deadline"):
         await tool.run(url=_PAGE)
     assert stream_closed

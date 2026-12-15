@@ -4,25 +4,38 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 import socket
 import zlib
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from functools import partial
+from html.parser import HTMLParser
 from ipaddress import IPv4Address, IPv6Address, IPv6Network, ip_address
 
 import httpx
 from trafilatura import extract
 
 from .base import ToolError, register_tool
+from .crawl_policy import USER_AGENT, RobotsRules, crawl_policy, parse_robots
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 _REDIRECT_STATUSES = {301, 302, 303, 307, 308}
 _MAX_REDIRECTS = 3
+_ROBOTS_REDIRECTS = 5
+_ROBOTS_MAX_BYTES = 512 * 1024
 _CONNECT_TIMEOUT = 3.0
+_CRAWL_WAIT_ALLOWANCE = 45.0
+_RETRY_STATUSES = {429, 502, 503, 504}
+_RESTRICTED_STATUSES = {401, 402, 403, 451}
+_MAX_RETRY_DELAY = 3.0
 _HTML_TYPES = {"text/html", "application/xhtml+xml"}
 _PDF_TYPES = {"application/pdf", "application/octet-stream"}
 _PUBLIC_IPV6_SPACE = IPv6Network("2000::/3")
+_PAID_CONTENT = re.compile(r'"isAccessibleForFree"\s*:\s*(?:false\b|"false")', re.I)
 
 
 class FetchError(ToolError):
@@ -130,6 +143,51 @@ def _content_type(response: httpx.Response) -> str:
     return value.split(";", 1)[0].strip().lower()
 
 
+class _AccessMetadata(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self._structured_data = False
+        self.restricted = False
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag == "script":
+            self._structured_data = dict(attrs).get("type") == "application/ld+json"
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag == "script":
+            self._structured_data = False
+
+    def handle_data(self, data: str) -> None:
+        if self._structured_data and _PAID_CONTENT.search(data):
+            self.restricted = True
+
+
+def _extract_html(text: str, url: str) -> str:
+    metadata = _AccessMetadata()
+    metadata.feed(text)
+    if metadata.restricted:
+        raise FetchError("The source signals that access requires payment")
+    return extract(text, url=url, include_comments=False) or ""
+
+
+def _retry_delay(response: httpx.Response) -> float:
+    value: str = response.headers.get("Retry-After", "").strip()
+    if not value:
+        return 0.5
+    try:
+        if value.isascii() and value.isdecimal():
+            return float(value)
+        date = parsedate_to_datetime(value)
+        return max(
+            0.0,
+            (
+                (date if date.tzinfo else date.replace(tzinfo=UTC)) - datetime.now(UTC)
+            ).total_seconds(),
+        )
+    except (ValueError, TypeError, OverflowError):
+        return math.inf
+
+
 @register_tool("fetch")
 class FetchTool:
     def __init__(
@@ -158,10 +216,7 @@ class FetchTool:
             body = await _read_body(response, self._max_bytes)
             text = _decode_text(body, response.encoding or "utf-8")
             if content_type in _HTML_TYPES:
-                extracted = await asyncio.to_thread(
-                    extract, text, url=str(target), include_comments=False
-                )
-                text = extracted or ""
+                text = await asyncio.to_thread(_extract_html, text, str(target))
             if not text.strip():
                 raise FetchError("The page contained no readable text")
             return FetchResult(url=str(target), text=text.strip(), content_type=content_type)
@@ -178,22 +233,38 @@ class FetchTool:
     async def _download(
         self, url: str, *, accept: str
     ) -> AsyncIterator[tuple[httpx.URL, httpx.Response]]:
+        wall_timeout = asyncio.timeout(self._timeout + _CRAWL_WAIT_ALLOWANCE)
         try:
-            async with asyncio.timeout(self._timeout):
+            async with wall_timeout, asyncio.timeout(self._timeout) as active_timeout:
                 target = _validate_url(url)
+                load_robots = partial(self._load_robots, active_timeout=active_timeout)
                 for _ in range(_MAX_REDIRECTS + 1):
-                    async with self._open_response(target, accept=accept) as response:
+                    rules = await crawl_policy().rules_for(target, load_robots)
+                    if not rules.allows(target):
+                        raise FetchError("robots.txt disallows access to this source")
+                    async with self._request(
+                        target,
+                        accept=accept,
+                        active_timeout=active_timeout,
+                        crawl_delay=rules.crawl_delay,
+                    ) as response:
                         if response.status_code in _REDIRECT_STATUSES:
                             location = response.headers.get("Location")
                             if not location:
                                 raise FetchError("The redirect has no destination")
                             target = _validate_url(target.join(location))
                             continue
+                        if response.status_code in _RESTRICTED_STATUSES:
+                            raise FetchError(
+                                f"The server returned HTTP {response.status_code} (restricted source)"
+                            )
                         response.raise_for_status()
                         yield target, response
                         return
                 raise FetchError("The redirect limit was exceeded")
         except (TimeoutError, httpx.TimeoutException):
+            if wall_timeout.expired():
+                raise FetchError("The fetch deadline including crawl waits was exceeded") from None
             raise FetchError("The fetch deadline was exceeded") from None
         except httpx.InvalidURL:
             raise FetchError("The URL is invalid") from None
@@ -204,9 +275,59 @@ class FetchTool:
         except httpx.RequestError:
             raise FetchError("The page download failed") from None
 
+    async def _load_robots(
+        self, target: httpx.URL, *, active_timeout: asyncio.Timeout
+    ) -> RobotsRules:
+        for _ in range(_ROBOTS_REDIRECTS + 1):
+            async with self._request(
+                target, accept="text/plain", active_timeout=active_timeout
+            ) as response:
+                status = response.status_code
+                if status in _REDIRECT_STATUSES:
+                    location = response.headers.get("Location")
+                    if not location:
+                        raise FetchError("robots.txt redirect has no destination")
+                    target = _validate_url(target.join(location))
+                    continue
+                if status in {401, 403, 404, 410}:
+                    return RobotsRules()
+                if not response.is_success:
+                    raise FetchError(f"robots.txt is unavailable (HTTP {status})")
+                rules = await _read_body(response, _ROBOTS_MAX_BYTES)
+                return parse_robots(rules.decode("utf-8-sig", errors="replace"))
+        raise FetchError("robots.txt redirect limit exceeded")
+
+    @asynccontextmanager
+    async def _request(
+        self,
+        target: httpx.URL,
+        *,
+        accept: str,
+        active_timeout: asyncio.Timeout,
+        crawl_delay: float = 0.0,
+    ) -> AsyncIterator[httpx.Response]:
+        for attempt in range(2):
+            async with self._open_response(
+                target, accept=accept, active_timeout=active_timeout, crawl_delay=crawl_delay
+            ) as response:
+                delay = _retry_delay(response)
+                if (
+                    response.status_code not in _RETRY_STATUSES
+                    or attempt > 0
+                    or delay > min(_MAX_RETRY_DELAY, self._timeout)
+                ):
+                    yield response
+                    return
+            await asyncio.sleep(delay)
+
     @asynccontextmanager
     async def _open_response(
-        self, target: httpx.URL, *, accept: str
+        self,
+        target: httpx.URL,
+        *,
+        accept: str,
+        active_timeout: asyncio.Timeout,
+        crawl_delay: float,
     ) -> AsyncIterator[httpx.Response]:
         host = target.raw_host.decode("ascii")
         addresses = await _resolve_public_addresses(host, _DEFAULT_PORTS[target.scheme])
@@ -223,6 +344,7 @@ class FetchTool:
                 )
             )
             for address in addresses:
+                await _wait_for_crawl_slot(target, crawl_delay, active_timeout)
                 try:
                     response = await stack.enter_async_context(
                         client.stream(
@@ -232,6 +354,7 @@ class FetchTool:
                                 "Host": target.netloc.decode("ascii"),
                                 "Accept": accept,
                                 "Accept-Encoding": "gzip, identity",
+                                "User-Agent": USER_AGENT,
                             },
                             extensions={"sni_hostname": host.rstrip(".")},
                         )
@@ -241,3 +364,18 @@ class FetchTool:
                 yield response
                 return
         raise FetchError("Could not connect to any verified address")
+
+
+async def _wait_for_crawl_slot(
+    target: httpx.URL, crawl_delay: float, active_timeout: asyncio.Timeout
+) -> None:
+    clock = asyncio.get_running_loop().time
+    deadline = active_timeout.when()
+    assert deadline is not None
+    remaining = deadline - clock()
+    if remaining <= 0:
+        raise TimeoutError
+    # The wall deadline still runs while this request waits for the host's next slot.
+    active_timeout.reschedule(None)
+    await crawl_policy().wait_turn(target, crawl_delay)
+    active_timeout.reschedule(clock() + remaining)

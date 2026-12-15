@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Mapping
 from itertools import zip_longest
 from urllib.parse import urlsplit
@@ -27,6 +28,8 @@ from app.tools.pdf import PdfResult
 
 _MAX_HTML_CHARS = 250_000
 _READ_LIMIT = {Depth.QUICK: 4, Depth.STANDARD: 8, Depth.DEEP: 12}
+# Leave time for evidence selection within the graph's 180-second Reader step.
+_SOURCE_TIMEOUT_SECONDS = 120.0
 
 
 def _pdf_blocks(result: PdfResult) -> list[tuple[str, str]]:
@@ -95,7 +98,10 @@ class ReaderAgent:
         urls = dict.fromkeys(
             url for batch in zip_longest(*by_question.values()) for url in batch if url is not None
         )
+        loop = asyncio.get_running_loop()
+        source_deadline = loop.time() + _SOURCE_TIMEOUT_SECONDS
         attempts = 0
+        timed_out = False
         for url in sorted(urls, key=sources.__contains__):
             candidates = groups[url]
             existing = sources.get(url)
@@ -104,7 +110,7 @@ class ReaderAgent:
             pending = [key for key in candidates if (source_id, key) not in previous_reads]
             if not pending:
                 continue
-            if attempts >= _READ_LIMIT[state["params"].depth]:
+            if attempts >= _READ_LIMIT[state["params"].depth] or loop.time() >= source_deadline:
                 break
             attempts += 1
             source = Source(
@@ -114,15 +120,20 @@ class ReaderAgent:
                 source_type=candidate.source_type,
                 doi=candidate.doi,
             )
+            read_timeout = asyncio.timeout_at(source_deadline)
             try:
-                blocks = await _read_blocks(tools, url)
+                async with read_timeout:
+                    blocks = await _read_blocks(tools, url)
                 content = "\n\n".join(text for _, text in blocks)
                 if not content.strip():
                     raise ToolError("The source contained no readable text")
                 if existing and source_id in cited_sources and existing.content != content:
                     raise ToolError("The source has changed since it was cited")
-            except (ToolError, ValueError) as exc:
-                reason = str(exc)
+            except (ToolError, ValueError, TimeoutError) as exc:
+                if read_timeout.expired():
+                    timed_out = True
+                    break
+                reason = "The source read timed out" if isinstance(exc, TimeoutError) else str(exc)
                 if existing is None or not existing.accessible:
                     sources[url] = source.model_copy(update={"accessible": False, "error": reason})
                 errors.append(AgentError(agent=self.name, message=reason, ref=url))
@@ -133,12 +144,23 @@ class ReaderAgent:
             for sub_question_id in pending:
                 documents.setdefault(sub_question_id, []).append(document)
             if existing is None or not existing.accessible:
-                await ctx.emit(
-                    AgentEvent(
-                        type="source_found",
-                        data={"source_id": source_id, "title": candidate.title, "url": url},
-                    )
-                )
+                event_timeout = asyncio.timeout_at(source_deadline)
+                try:
+                    async with event_timeout:
+                        await ctx.emit(
+                            AgentEvent(
+                                type="source_found",
+                                data={"source_id": source_id, "title": candidate.title, "url": url},
+                            )
+                        )
+                except TimeoutError:
+                    if not event_timeout.expired():
+                        raise
+                    timed_out = True
+                    break
+
+        if timed_out or loop.time() >= source_deadline:
+            errors.append(AgentError(agent=self.name, message="Source collection timed out"))
 
         evidence: list[Evidence] = []
         for sub_question_id, question_documents in documents.items():
