@@ -1,8 +1,11 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 from pydantic import BaseModel
 
 from app.llm import BudgetExceededError, FakeLLM, LLMGateway, LLMProviderError, load_config
-from app.llm.gateway import ProviderResponse
+from app.llm.gateway import LiteLLMProvider, ProviderResponse
 from app.llm.pricing import compute_cost
 
 
@@ -91,3 +94,64 @@ async def test_fake_llm() -> None:
     assert len(f.calls) == 4
     with pytest.raises(KeyError):
         await f.complete(role="critic", system="", prompt="")
+
+
+async def test_permanent_error_skips_retries_but_tries_the_fallback() -> None:
+    p = ScriptedProvider(
+        [LLMProviderError("bad request", retryable=False), ProviderResponse("ok", 1, 1)]
+    )
+    assert await gw(p).complete(role="planner", system="s", prompt="p") == "ok"
+    assert p.models == ["claude-sonnet-5-5", "claude-opus-5-5"]
+
+
+async def test_each_role_has_its_own_call_timeout() -> None:
+    seen: list[float] = []
+
+    class Recording:
+        async def generate(self, *, timeout_s, **kwargs):
+            seen.append(timeout_s)
+            return ProviderResponse("ok", 1, 1)
+
+    gateway = gw(Recording())
+    await gateway.complete(role="searcher", system="s", prompt="p")
+    await gateway.complete(role="analyst", system="s", prompt="p")
+    assert seen == [30, 90]
+
+
+def _fake_litellm(monkeypatch, acompletion) -> None:
+    monkeypatch.setitem(sys.modules, "litellm", SimpleNamespace(acompletion=acompletion))
+
+
+async def _generate():
+    return await LiteLLMProvider().generate(
+        model="m", system="s", prompt="p", json_schema=None, cache_system=False, timeout_s=5
+    )
+
+
+@pytest.mark.parametrize(("status", "retryable"), [(401, False), (429, True), (None, True)])
+async def test_provider_marks_permanent_errors(monkeypatch, status, retryable) -> None:
+    async def acompletion(**kwargs):
+        assert kwargs["num_retries"] == kwargs["max_retries"] == 0
+        error = RuntimeError("boom")
+        error.status_code = status
+        raise error
+
+    _fake_litellm(monkeypatch, acompletion)
+    with pytest.raises(LLMProviderError) as caught:
+        await _generate()
+    assert caught.value.retryable is retryable
+
+
+async def test_provider_reports_cached_input_tokens(monkeypatch) -> None:
+    async def acompletion(**kwargs):
+        usage = SimpleNamespace(
+            prompt_tokens=100,
+            completion_tokens=7,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=80),
+        )
+        message = SimpleNamespace(content="ok")
+        return SimpleNamespace(usage=usage, choices=[SimpleNamespace(message=message)])
+
+    _fake_litellm(monkeypatch, acompletion)
+    response = await _generate()
+    assert (response.input_tokens, response.cached_input_tokens) == (100, 80)

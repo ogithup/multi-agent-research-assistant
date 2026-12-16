@@ -21,4 +21,14 @@ retry:
   max_attempts: 3
   base_delay_s: 0.5
   max_delay_s: 8.0
-timeout_s: 120
+# Seconds per provider call. Two attempts fit inside the graph's step limit (GraphConfig),
+# so one hung call no longer uses up the whole step. Slowest measured steps (34 real runs,
+# haiku): planner 16, reader 33, analyst 28, writer 17.
+role_timeout_s:
+  planner: 60
+  searcher: 30
+  reader: 60
+  analyst: 90
+  critic: 90
+  writer: 90
+timeout_s: 120 # any other role
