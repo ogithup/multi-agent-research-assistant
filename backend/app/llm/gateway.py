@@ -23,7 +23,19 @@ DEFAULT_CONFIG = Path(__file__).with_name("models.yaml")
 
 
 class LLMProviderError(Exception):
-    """Raised by providers for failures that may succeed on retry/fallback."""
+    """Raised by providers for failures that may succeed on retry/fallback.
+
+    ``retryable=False`` (bad key, bad request, unknown model) skips the remaining
+    attempts on that model; the fallback model is still tried.
+    """
+
+    def __init__(self, message: str, *, retryable: bool = True) -> None:
+        super().__init__(message)
+        self.retryable = retryable
+
+
+# Repeating the same request cannot fix these; 408, 409, 429 and 5xx can pass next time.
+_PERMANENT_STATUS = frozenset({400, 401, 403, 404, 413, 422})
 
 
 class BudgetExceededError(Exception):
@@ -81,14 +93,23 @@ class LiteLLMProvider:
                 model=model,
                 messages=[sys_msg, {"role": "user", "content": prompt}],
                 timeout=timeout_s,
+                # The gateway owns retries; hidden ones would multiply the attempts.
+                num_retries=0,
+                max_retries=0,
             )
         except Exception as exc:
-            raise LLMProviderError(str(exc)) from exc
+            status = getattr(exc, "status_code", None)
+            raise LLMProviderError(str(exc), retryable=status not in _PERMANENT_STATUS) from exc
         usage = resp.usage
         return ProviderResponse(
             text=resp.choices[0].message.content or "",
             input_tokens=getattr(usage, "prompt_tokens", 0),
             output_tokens=getattr(usage, "completion_tokens", 0),
+            # prompt_tokens includes cache reads, which are billed at the cheaper rate.
+            cached_input_tokens=getattr(
+                getattr(usage, "prompt_tokens_details", None), "cached_tokens", 0
+            )
+            or 0,
         )
 
 
@@ -192,7 +213,8 @@ class LLMGateway:
         attempts = int(retry.get("max_attempts", 3))
         base = float(retry.get("base_delay_s", 0.5))
         cap = float(retry.get("max_delay_s", 8.0))
-        timeout = float(self.config.get("timeout_s", 120))
+        timeouts = self.config.get("role_timeout_s", {})
+        timeout = float(timeouts.get(role, self.config.get("timeout_s", 120)))
         for attempt in range(1, attempts + 1):
             try:
                 resp = await self.provider.generate(
@@ -208,7 +230,7 @@ class LLMGateway:
                     return resp.text
                 return schema.model_validate(_parse_json(resp.text))
             except (LLMProviderError, ValidationError, json.JSONDecodeError) as exc:
-                if attempt == attempts:
+                if attempt == attempts or not getattr(exc, "retryable", True):
                     if isinstance(exc, LLMProviderError):
                         raise
                     raise LLMProviderError(f"invalid structured output: {exc}") from exc
