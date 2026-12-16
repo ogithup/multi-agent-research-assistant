@@ -14,6 +14,6 @@ Girdi bir JSON nesnesidir: `question`, `report_language`, `sub_question_count`, 
 ## Çıktı formatı
 Yalnızca şemaya uyan JSON döndür.
 - `sub_questions[].text`: `report_language` dilinde yaz; model adlarını, veri seti ve metrik adlarını İngilizce teknik biçimiyle koru (ör. "LFW accuracy", "FLOPs", "latency").
-- `sub_questions[].queries`: 1-3 adet kısa İNGİLİZCE arama sorgusu. Tam cümle değil, anahtar kelimeler.
+- `sub_questions[].queries`: TAM 3 adet, birbirinden farklı, kısa İNGİLİZCE arama sorgusu. Tam cümle değil, anahtar kelimeler.
 - `sub_questions[].source_types`: yalnızca `allowed_source_types` içinden. Akademik sonuçlar için arxiv ve semantic_scholar, güncel/pratik bilgi için web seç. Emin değilsen boş liste bırak (hepsi aranır).
 - `rationale`: planın bir-iki cümlelik gerekçesi.
