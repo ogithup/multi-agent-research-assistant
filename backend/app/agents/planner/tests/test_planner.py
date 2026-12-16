@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.agents.base import AgentContext
+from app.agents.planner.agent import MAX_QUERIES
 from app.llm import FakeLLM
 from app.orchestrator.contracts import Depth, ResearchParams, ResearchPlan, SourceType
 from app.orchestrator.registry import get_agent
@@ -87,3 +88,9 @@ async def test_previous_research_is_passed_as_trimmed_data() -> None:
 async def test_no_memory_leaves_the_request_unchanged() -> None:
     _, llm = await _plan([_question(f"konu {i}") for i in range(3)])
     assert "previous_research" not in llm.calls[0]["prompt"] + llm.calls[0]["system"]
+
+
+async def test_prompt_asks_for_as_many_queries_as_the_searcher_runs() -> None:
+    # Fewer planned queries make the Searcher spend one LLM call per sub-question.
+    _, llm = await _plan([_question(f"konu {i}") for i in range(3)])
+    assert f"TAM {MAX_QUERIES} adet" in llm.calls[0]["system"]
