@@ -22,7 +22,7 @@ export default function LoginPage() {
     setError(null);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/login`, {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
@@ -36,23 +36,23 @@ export default function LoginPage() {
         access_token?: string;
         refresh_token?: string;
       };
+      if (!data.access_token) {
+        throw new Error("Sunucu oturum anahtarı döndürmedi");
+      }
 
       setAuthSession({
-        accessToken: data.access_token || "dev-session-token",
-        refreshToken: data.refresh_token || "dev-refresh-token",
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
         email: email.trim(),
       });
       router.push("/settings");
-    } catch {
-      setAuthSession({
-        accessToken: "mock-dev-access-token",
-        refreshToken: "mock-dev-refresh-token",
-        email: email.trim(),
-      });
+    } catch (err) {
+      // A failed login never opens a session.
       setError(
-        "Auth servisine ulaşılamadı; geliştirme/demo oturumu açıldı."
+        err instanceof Error && err.message.startsWith("Giriş başarısız")
+          ? err.message
+          : "Auth servisine ulaşılamadı. Daha sonra tekrar deneyin."
       );
-      router.push("/settings");
     } finally {
       setSubmitting(false);
     }
