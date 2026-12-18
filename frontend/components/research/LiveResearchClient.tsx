@@ -112,6 +112,18 @@ export function LiveResearchClient({ jobId }: LiveResearchClientProps) {
 
   const reportId = useMemo(() => extractReportId(events), [events]);
   const effectiveStatus = cancelled ? "cancelled" : status;
+  const STATUS_LABELS: Record<string, string> = {
+    idle: "bekliyor",
+    connecting: "bağlanıyor",
+    reconnecting: "yeniden bağlanıyor",
+    open: "canlı",
+    closed: "bağlantı kapandı",
+    error: "hata",
+    cancelled: "iptal edildi",
+  };
+  const statusLabel = isCompleted
+    ? "tamamlandı"
+    : (STATUS_LABELS[effectiveStatus] ?? effectiveStatus);
 
   return (
     <div className="space-y-6">
@@ -119,12 +131,18 @@ export function LiveResearchClient({ jobId }: LiveResearchClientProps) {
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight">Canlı Araştırma</h1>
-            <span className="rounded border px-2 py-0.5 font-mono text-xs text-muted-foreground">
+            <span className="rounded-md border bg-card px-2 py-0.5 font-mono text-xs text-muted-foreground">
               {jobId}
             </span>
           </div>
           <p className="text-xs text-muted-foreground">
-            Bağlantı durumu: <span className="font-mono font-medium">{effectiveStatus}</span>
+            Durum:{" "}
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent px-2 py-0.5 font-mono font-medium text-accent-foreground">
+              <span
+                className={`size-1.5 rounded-full ${isCompleted ? "bg-success" : effectiveStatus === "cancelled" ? "bg-destructive" : "animate-pulse bg-primary"}`}
+              />
+              {statusLabel}
+            </span>
           </p>
         </div>
 
@@ -161,7 +179,7 @@ export function LiveResearchClient({ jobId }: LiveResearchClientProps) {
           <PlanCard subQuestions={subQuestions} />
           <AgentTimeline events={events} />
 
-          <section className="space-y-3 rounded-lg border p-4">
+          <section className="space-y-3 surface p-4">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold">Akan Rapor Taslağı</h2>
               <span className="text-xs text-muted-foreground">
@@ -169,7 +187,7 @@ export function LiveResearchClient({ jobId }: LiveResearchClientProps) {
               </span>
             </div>
             {reportMarkdown ? (
-              <pre className="whitespace-pre-wrap rounded-md bg-muted/40 p-3 font-sans text-sm leading-relaxed">
+              <pre className="whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 font-sans text-sm leading-relaxed">
                 {reportMarkdown}
               </pre>
             ) : (

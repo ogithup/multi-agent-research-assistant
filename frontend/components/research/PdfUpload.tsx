@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
+import { FileUp } from "lucide-react";
 import { apiClient } from "@/lib/api/client";
 
 const MAX_BYTES = 20 * 1024 * 1024; // FR-09
@@ -27,13 +28,18 @@ export function PdfUpload() {
   }
 
   return (
-    <section className="space-y-3 rounded-lg border p-5">
-      <div>
+    <section className="space-y-3 surface p-5">
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+          <FileUp className="size-4" />
+        </span>
+        <div>
         <h2 className="text-sm font-semibold">PDF Kaynak Yükle</h2>
         <p className="text-xs text-muted-foreground">
           En fazla 20 MB. Yüklenen dosya hesabına kaydedilir; araştırmalara bağlanması sonraki
           adımda eklenecek.
         </p>
+        </div>
       </div>
 
       <form
@@ -41,19 +47,19 @@ export function PdfUpload() {
           e.preventDefault();
           if (file && !upload.isPending) upload.mutate(file);
         }}
-        className="flex flex-col gap-3 sm:flex-row sm:items-center"
+        className="flex flex-col gap-3 rounded-lg border border-dashed bg-muted/30 p-3 sm:flex-row sm:items-center"
       >
         <input
           type="file"
           accept="application/pdf,.pdf"
           aria-label="PDF dosyası seç"
           onChange={(e) => handleSelect(e.target.files?.[0] ?? null)}
-          className="block flex-1 text-sm file:mr-3 file:rounded-md file:border file:bg-background file:px-3 file:py-1.5 file:text-xs file:font-medium hover:file:bg-muted"
+          className="block flex-1 text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-muted"
         />
         <button
           type="submit"
           disabled={!file || upload.isPending}
-          className="rounded-md border bg-background px-4 py-2 text-sm font-medium transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+          className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
         >
           {upload.isPending ? "Yükleniyor..." : "PDF Yükle"}
         </button>

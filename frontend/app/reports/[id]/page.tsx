@@ -116,7 +116,7 @@ function HowGeneratedPanel({ reportId, partial }: { reportId: string; partial: b
   );
 
   return (
-    <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+    <section className="space-y-4 surface p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-lg font-semibold">Nasıl üretildi?</h2>
@@ -301,10 +301,10 @@ function ReportDetailContent() {
   const activeHref = activeSource ? safeHref(activeSource.url) : undefined;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="space-y-2 border-b pb-4">
+    <div className="mx-auto max-w-6xl space-y-6">
+      <header className="space-y-3 border-b pb-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-3xl font-bold tracking-tight">
             {report.title || report.question}
           </h1>
           <span className="rounded-md bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
@@ -317,13 +317,13 @@ function ReportDetailContent() {
       <HowGeneratedPanel reportId={reportId} partial={Boolean(report.partial)} />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section className="rounded-xl border bg-card p-5 shadow-sm lg:col-span-2">
+        <section className="surface p-5 lg:col-span-2">
           <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
             {report.markdown}
           </ReactMarkdown>
         </section>
 
-        <aside className="space-y-4 self-start rounded-xl border bg-card p-5 shadow-sm">
+        <aside className="space-y-4 self-start surface p-5">
           <div className="flex items-center justify-between border-b pb-2">
             <h2 className="text-base font-semibold">Seçili Atıf</h2>
             {selectedSourceIdx !== null && (
@@ -370,7 +370,7 @@ function ReportDetailContent() {
         </aside>
       </div>
 
-      <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+      <section className="space-y-4 surface p-5">
         <div>
           <h2 className="text-lg font-semibold">Takip sorusu sor</h2>
           <p className="text-xs text-muted-foreground">
@@ -447,7 +447,7 @@ function ReportDetailContent() {
         )}
       </section>
 
-      <section className="space-y-4 rounded-xl border bg-card p-5 shadow-sm">
+      <section className="space-y-4 surface p-5">
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
           <h2 className="text-lg font-semibold">
             Kaynaklar ({filteredSources.length}/{sources.length})

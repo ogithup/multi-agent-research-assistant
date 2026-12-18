@@ -82,11 +82,11 @@ export default function HistoryPage() {
       )}
 
       {loading ? (
-        <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
+        <div className="surface p-8 text-center text-sm text-muted-foreground">
           Yükleniyor...
         </div>
       ) : items.length === 0 && !error ? (
-        <div className="rounded-lg border p-8 text-center text-sm text-muted-foreground">
+        <div className="surface p-8 text-center text-sm text-muted-foreground">
           {appliedQuery.trim()
             ? "Arama kriterine uygun araştırma kaydı bulunamadı."
             : "Henüz tamamlanmış bir araştırma yok."}
@@ -97,7 +97,7 @@ export default function HistoryPage() {
           {items.map((item) => (
             <div
               key={item.id}
-              className="flex flex-wrap items-start justify-between gap-4 rounded-lg border p-4"
+              className="flex flex-wrap items-start justify-between gap-4 surface p-4"
             >
               <div className="min-w-0 flex-1 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
