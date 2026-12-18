@@ -38,7 +38,7 @@ export function ExportButtons({
 
     try {
       const res = await fetch(
-        `${API_BASE_URL}/api/reports/${encodeURIComponent(reportId)}/export?format=${format}`,
+        `${API_BASE_URL}/api/v1/reports/${encodeURIComponent(reportId)}/export?format=${format}`,
         { headers: getBearerHeader() }
       );
       if (!res.ok) {
@@ -61,11 +61,11 @@ export function ExportButtons({
           : "PDF dışa aktarımı başlatıldı."
       );
     } catch {
-      if (format === "md") {
-        const fallbackText =
-          markdownContent.trim() ||
-          `# ${title || `Araştırma Raporu (${reportId})`}\n\nRapor içeriği dışa aktarıldı.`;
-        const blob = new Blob([fallbackText], {
+      if (format === "md" && !markdownContent.trim()) {
+        // Nothing to save locally: do not download a placeholder file.
+        setFeedback("Dışa aktarma başarısız; rapor içeriği bulunamadı.");
+      } else if (format === "md") {
+        const blob = new Blob([markdownContent], {
           type: "text/markdown;charset=utf-8",
         });
         const url = window.URL.createObjectURL(blob);
