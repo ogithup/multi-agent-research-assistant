@@ -1,0 +1,20 @@
+{
+  "name": "mara-e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MARA uçtan uca testleri (S4-FU-1): giriş → araştırma → canlı izleme → rapor → export",
+  "scripts": {
+    "test": "playwright test",
+    "test:stack": "cross-env E2E_MODE=stack playwright test",
+    "test:ui": "playwright test --ui",
+    "report": "playwright show-report",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.57.0",
+    "@types/node": "^25",
+    "cross-env": "^10.1.0",
+    "typescript": "^5"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

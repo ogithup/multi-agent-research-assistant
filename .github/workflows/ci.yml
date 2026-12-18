@@ -24,6 +24,7 @@ jobs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
       api_contract: ${{ steps.filter.outputs.api_contract }}
+      e2e: ${{ steps.filter.outputs.e2e }}
       has_backend: ${{ steps.exists.outputs.has_backend }}
       has_frontend: ${{ steps.exists.outputs.has_frontend }}
     steps:
@@ -47,6 +48,11 @@ jobs:
             api_contract:
               - 'docs/api/openapi.json'
               - 'frontend/lib/api/**'
+            e2e:
+              - 'frontend/**'
+              - 'e2e/**'
+              - 'docs/api/openapi.json'
+              - '.github/workflows/ci.yml'
 
   meta:
     name: pre-commit (format, secrets, yaml)
@@ -184,10 +190,50 @@ jobs:
         env:
           NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
 
+  # S4-FU-1: Playwright E2E — frontend'in prod build'i + sahte API (e2e/fixtures/mock-api.ts).
+  # Ağ, anahtar, Docker yok. Gerçek yığına karşı koşu: `make e2e-stack` (lokal).
+  e2e:
+    name: e2e (playwright)
+    needs: changes
+    if: needs.changes.outputs.has_frontend == 'true' && needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: e2e
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: |
+            frontend/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+      - name: Bağımlılıklar (frontend + e2e)
+        run: |
+          pnpm --dir ../frontend install --frozen-lockfile
+          pnpm install --frozen-lockfile
+      - name: Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Playwright (mocked)
+        run: pnpm exec playwright test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
+
   # Branch protection'daki tek zorunlu check.
   ci-ok:
     if: always()
-    needs: [changes, meta, backend, integration, frontend]
+    needs: [changes, meta, backend, integration, frontend, e2e]
     runs-on: ubuntu-latest
     steps:
       - name: Sonuçları topla
