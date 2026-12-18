@@ -23,14 +23,10 @@ export default function RegisterPage() {
     setMessage(null);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/auth/register`, {
+      const res = await fetch(`${API_BASE_URL}/api/v1/auth/register`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim() || undefined,
-          email: email.trim(),
-          password,
-        }),
+        body: JSON.stringify({ email: email.trim(), password }),
       });
 
       if (!res.ok) {
@@ -41,22 +37,22 @@ export default function RegisterPage() {
         access_token?: string;
         refresh_token?: string;
       };
+      if (!data.access_token) {
+        throw new Error("Sunucu oturum anahtarı döndürmedi");
+      }
       setAuthSession({
-        accessToken: data.access_token || "dev-session-token",
-        refreshToken: data.refresh_token || "dev-refresh-token",
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
         email: email.trim(),
       });
       router.push("/settings");
-    } catch {
-      setAuthSession({
-        accessToken: "mock-dev-access-token",
-        refreshToken: "mock-dev-refresh-token",
-        email: email.trim(),
-      });
+    } catch (err) {
+      // A failed registration never opens a session.
       setMessage(
-        "Kayıt servisine ulaşılamadı; yerel demo hesabı oluşturuldu."
+        err instanceof Error && err.message.startsWith("Kayıt başarısız")
+          ? err.message
+          : "Kayıt servisine ulaşılamadı. Daha sonra tekrar deneyin."
       );
-      router.push("/settings");
     } finally {
       setSubmitting(false);
     }
