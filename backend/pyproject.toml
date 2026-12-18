@@ -97,6 +97,13 @@ known-first-party = ["app", "evals"]
 "anthropic".msg = "LLM'e app.llm.gateway üzerinden erişin."
 "openai".msg = "LLM'e app.llm.gateway üzerinden erişin."
 
+# ---------------- bandit (S4-FU-2) ----------------
+# `bandit -c pyproject.toml -r app` · CI: .github/workflows/security.yml
+# Kabul edilen bulgular: ../infra/security/bandit-baseline.json (yeni bulgu iş akışını kırar).
+[tool.bandit]
+exclude_dirs = ["tests", "app/telemetry/tests"]
+skips = ["B101"]  # assert: ruff S101 ile aynı karar (orchestrator değişmezleri)
+
 # ---------------- mypy ----------------
 [tool.mypy]
 python_version = "3.12"

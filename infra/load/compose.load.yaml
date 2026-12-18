@@ -1,0 +1,26 @@
+# Yük testi katmanı (S4-FU-2). infra/compose.yaml'ın üstüne bindirilir: `make load`
+#   docker compose -f infra/compose.yaml -f infra/load/compose.load.yaml up -d --scale worker=2
+#
+# - LLM ve arama yok: sahte koşucu (USE_FAKE_RUNNER=true), 0 $.
+# - Yük testi ayrı bir kullanıcıyla koşar; geliştirici geçmişine iş yığılmaz.
+# - Günlük $ kotası yük testinde anlamsız; iş adedi kotası `make load` içinde SQL ile açılır.
+# - API --reload olmadan, 2 uvicorn süreciyle (prod'a yakın); worker 2 kopya × max_jobs 10 = 20 iş.
+x-load-env: &load-env
+  USE_FAKE_RUNNER: "true"
+  DEV_USER_EMAIL: load@mara.local
+  DAILY_USER_QUOTA_USD: "1000000"
+  LOG_LEVEL: WARNING
+
+services:
+  api:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+    environment:
+      <<: *load-env
+  worker:
+    command: ["arq", "app.workers.worker.WorkerSettings"]
+    environment:
+      <<: *load-env
+      WORKER_METRICS_PORT: "9100"
+  migrate:
+    environment:
+      <<: *load-env

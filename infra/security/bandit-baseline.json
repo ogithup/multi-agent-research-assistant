@@ -1,0 +1,26 @@
+{
+  "errors": [],
+  "metrics": {},
+  "results": [
+    {
+      "code": "36         # Accept UTF-8 only so the declaration check covers all bytes parsed below.\n37         root = ElementTree.fromstring(payload.decode(\"utf-8-sig\"))  # noqa: S314\n38     except (UnicodeError, ElementTree.ParseError):\n",
+      "col_offset": 15,
+      "end_col_offset": 66,
+      "filename": "app/tools/arxiv.py",
+      "issue_confidence": "HIGH",
+      "issue_cwe": {
+        "id": 20,
+        "link": "https://cwe.mitre.org/data/definitions/20.html"
+      },
+      "issue_severity": "MEDIUM",
+      "issue_text": "Using xml.etree.ElementTree.fromstring to parse untrusted XML data is known to be vulnerable to XML attacks. Replace xml.etree.ElementTree.fromstring with its defusedxml equivalent function or make sure defusedxml.defuse_stdlib() is called",
+      "line_number": 37,
+      "line_range": [
+        37
+      ],
+      "more_info": "https://bandit.readthedocs.io/en/1.9.4/blacklists/blacklist_calls.html#b313-b320-xml-bad-elementtree",
+      "test_id": "B314",
+      "test_name": "blacklist"
+    }
+  ]
+}
