@@ -46,9 +46,16 @@ function formatEventSummary(ev: ResearchStreamEvent): string {
   }
 }
 
+function dotClass(type: string): string {
+  if (type === "completed" || type === "agent_finished") return "bg-success";
+  if (type === "failed" || type === "cancelled") return "bg-destructive";
+  if (type === "source_found") return "bg-warning";
+  return "bg-primary";
+}
+
 export function AgentTimeline({ events }: AgentTimelineProps) {
   return (
-    <section className="space-y-3 rounded-lg border p-4">
+    <section className="space-y-3 surface p-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Ajan Zaman Çizelgesi</h2>
         <span className="text-xs text-muted-foreground">{events.length} olay</span>
@@ -57,12 +64,16 @@ export function AgentTimeline({ events }: AgentTimelineProps) {
       {events.length === 0 ? (
         <p className="text-xs text-muted-foreground">Ajan olayları bekleniyor...</p>
       ) : (
-        <ul className="space-y-2 text-xs">
+        <ul className="relative space-y-1.5 text-xs before:absolute before:bottom-2 before:left-[7px] before:top-2 before:w-px before:bg-border">
           {events.map((ev) => (
             <li
               key={ev.id}
-              className="flex items-start justify-between gap-3 rounded-md border px-3 py-2"
+              className="relative flex items-start justify-between gap-3 py-1.5 pl-6 pr-1"
             >
+              <span
+                aria-hidden
+                className={`absolute left-0 top-2 size-[15px] rounded-full border-[3px] border-card ${dotClass(ev.type)}`}
+              />
               <span className="font-medium text-foreground">{formatEventSummary(ev)}</span>
               <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                 {new Date(ev.ts).toLocaleTimeString("tr-TR", {

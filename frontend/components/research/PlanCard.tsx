@@ -98,7 +98,7 @@ function PlanCardInner({
 
   return (
     <section
-      className={`space-y-4 rounded-xl border bg-card p-5 shadow-sm ${className}`}
+      className={`space-y-4 surface p-5 ${className}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div>
@@ -185,7 +185,7 @@ function PlanCardInner({
 
 function ReadOnlyPlanCard({ items, className }: { items: PlanStepItem[]; className: string }) {
   return (
-    <section className={`space-y-3 rounded-lg border p-4 ${className}`}>
+    <section className={`space-y-3 surface p-4 ${className}`}>
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Araştırma Planı (Salt Okunur)</h2>
         <span className="text-xs text-muted-foreground">{items.length} alt soru</span>
