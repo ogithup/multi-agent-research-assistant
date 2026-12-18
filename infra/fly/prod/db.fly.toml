@@ -1,0 +1,24 @@
+# PROD Postgres 16 + pgvector. Sadece Fly özel ağı: mara-prod-db.internal:5432.
+# Yedek iki katmanlı (../README.md §7.4):
+#   1) Fly volume snapshot'ları (günlük, `fly volumes update --snapshot-retention 14`)
+#   2) Mantıksal yedek: .github/workflows/db-backup.yml her gece pg_dump (+ her prod deploy'dan önce)
+app = "mara-prod-db"
+primary_region = "fra"
+
+[build]
+  image = "pgvector/pgvector:pg16"
+
+[env]
+  POSTGRES_USER = "mara"
+  POSTGRES_DB = "mara"
+  PGDATA = "/var/lib/postgresql/data/pgdata"
+  # POSTGRES_PASSWORD: fly secrets
+
+[mounts]
+  source = "pgdata"
+  destination = "/var/lib/postgresql/data"
+  snapshot_retention = 14
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

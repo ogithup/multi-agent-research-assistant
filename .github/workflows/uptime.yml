@@ -1,0 +1,89 @@
+# Uptime izleme + alarm (S4-FU-3 · NFR-19: aylık %99). Sahibi: Furkan.
+#
+# Her 30 dakikada prod API'nin /health'i ve web ana sayfası yoklanır (3 deneme, 20 sn arayla).
+# Düşerse "uptime-alarm" etiketli bir issue açılır (repo izleyicilerine e-posta = alarm); zaten
+# açıksa yorum eklenir. Düzelince issue kapanır ve kesinti süresi yazılır.
+# ALERT_WEBHOOK_URL secret'ı varsa (Slack/Discord gelen webhook) aynı mesaj oraya da gider.
+#
+# Neden 30 dk? Repo private: her koşu en az 1 Actions dakikası yer (30 dk → ~1.450 dk/ay).
+# Sık ölçüm (NFR-19 %99 kanıtı) için birincil izleyici harici ve ücretsizdir: UptimeRobot /
+# Better Stack, 5 dk aralık, e-posta alarmı. Bu iş repo içinde kayıt tutan ikinci katman; elle de
+# tetiklenebilir. Asıl hata alarmı Sentry'den gelir. Ayrıntı: infra/fly/README.md §7.5
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  issues: write
+
+env:
+  API_URL: https://${{ vars.FLY_PROD_API_APP || 'mara-prod-api' }}.fly.dev/api/v1/health
+  WEB_URL: https://${{ vars.FLY_PROD_WEB_APP || 'mara-prod-web' }}.fly.dev/
+  LABEL: uptime-alarm
+
+jobs:
+  probe:
+    # Prod kurulmadan (değişken yokken) boşuna issue açmasın; atlanan iş dakika harcamaz.
+    if: vars.UPTIME_ENABLED == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Yokla
+        id: probe
+        run: |
+          check() {  # check <ad> <url>
+            for i in 1 2 3; do
+              out=$(curl -s -o /dev/null -w '%{http_code} %{time_total}' --max-time 10 "$2" || echo "000 10")
+              code=${out%% *}; t=${out##* }
+              if [ "$code" = "200" ]; then echo "$1: 200 (${t}s)"; return 0; fi
+              echo "$1: $code, deneme $i/3"; sleep 20
+            done
+            echo "DOWN $1 $2 (son kod $code)" >> down.txt
+            return 0
+          }
+          : > down.txt
+          check api "$API_URL"
+          check web "$WEB_URL"
+          if [ -s down.txt ]; then echo "down=true" >> "$GITHUB_OUTPUT"; else echo "down=false" >> "$GITHUB_OUTPUT"; fi
+          cat down.txt
+
+      - name: Alarm aç / güncelle / kapat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DOWN: ${{ steps.probe.outputs.down }}
+          WEBHOOK: ${{ secrets.ALERT_WEBHOOK_URL }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create "$LABEL" --color B60205 --description "Prod erişilemiyor (uptime.yml)" 2>/dev/null || true
+          open=$(gh issue list --label "$LABEL" --state open --json number,createdAt --jq '.[0] // empty')
+          now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          notify() {
+            [ -n "$WEBHOOK" ] || return 0
+            msg=$(jq -Rn --arg t "$1" '{text: $t, content: $t}')
+            curl -s -X POST -H 'Content-Type: application/json' -d "$msg" "$WEBHOOK" >/dev/null || true
+          }
+          if [ "$DOWN" = "true" ]; then
+            body="$(cat down.txt)"$'\n\n'"Zaman: $now · Koşu: $RUN_URL"
+            if [ -z "$open" ]; then
+              gh issue create --label "$LABEL" --title "🔴 Prod erişilemiyor ($now)" \
+                --body "$body"$'\n\n'"Kontrol listesi: \`fly status -a mara-prod-api\`, \`fly logs -a mara-prod-api\`, Sentry. Geri alma: infra/fly/README.md §7."
+              notify "🔴 MARA prod erişilemiyor: $(tr '\n' ' ' < down.txt) $RUN_URL"
+            else
+              gh issue comment "$(echo "$open" | jq -r .number)" --body "Hâlâ erişilemiyor."$'\n\n'"$body"
+            fi
+            exit 1   # iş kırmızı görünsün
+          elif [ -n "$open" ]; then
+            n=$(echo "$open" | jq -r .number); since=$(echo "$open" | jq -r .createdAt)
+            mins=$(( ( $(date -u +%s) - $(date -u -d "$since" +%s) ) / 60 ))
+            gh issue close "$n" --comment "🟢 Düzeldi ($now). Kesinti yaklaşık $mins dakika. Koşu: $RUN_URL"
+            notify "🟢 MARA prod düzeldi, kesinti ~$mins dk"
+          fi

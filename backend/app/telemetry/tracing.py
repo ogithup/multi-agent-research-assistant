@@ -204,6 +204,9 @@ def init_telemetry(
 ) -> Tracer:
     """Uygulama/worker başlangıcında bir kez çağrılır. Parametre verilmezse env'den okur."""
     global _global
+    from app.telemetry.errors import init_error_tracking
+
+    init_error_tracking(release=release)  # SENTRY_DSN yoksa no-op; Langfuse'dan bağımsız
     enabled = _env_bool("TELEMETRY_ENABLED", True) if enabled is None else enabled
     public_key = public_key or os.getenv("LANGFUSE_PUBLIC_KEY")
     secret_key = secret_key or os.getenv("LANGFUSE_SECRET_KEY")

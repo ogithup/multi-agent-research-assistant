@@ -17,6 +17,7 @@ playwright-report/
 evals/reports/*
 !evals/reports/.gitkeep
 !evals/reports/baseline*.md
+!evals/reports/final*.md
 .DS_Store
 Thumbs.db
 venv/

@@ -1,0 +1,64 @@
+# PROD API + ARQ worker (S4-FU-3 · sahibi: Furkan). Staging'in eşi: ../api.fly.toml
+# Deploy: .github/workflows/deploy-prod.yml (v* etiketi veya elle; "production" ortam onayıyla).
+# Kurulum ve işletme: ../README.md §7 (Prod).
+app = "mara-prod-api"
+primary_region = "fra"
+kill_signal = "SIGTERM"
+kill_timeout = "30s"          # worker çalışan işi checkpoint'leyip bıraksın (NFR-06)
+
+[build]
+  dockerfile = "../../docker/backend.Dockerfile"
+  build-target = "prod"
+
+[deploy]
+  release_command = "/usr/local/bin/mara-release"   # alembic upgrade head
+  strategy = "rolling"
+
+[env]
+  # Alanlar backend/app/core/config.py (Settings) ile birebir.
+  APP_ENV = "prod"
+  LOG_LEVEL = "INFO"
+  LOG_JSON = "true"
+  USE_FAKE_RUNNER = "false"
+  JOB_TIMEOUT_SECONDS = "600"
+  TELEMETRY_ENABLED = "true"
+  WORKER_METRICS_PORT = "9100"
+  SENTRY_ENVIRONMENT = "prod"
+  SENTRY_TRACES_SAMPLE_RATE = "0.05"
+  # Gizli değerler (fly secrets): DATABASE_URL, REDIS_URL, ANTHROPIC_API_KEY, TAVILY_API_KEY,
+  # LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, CORS_ORIGINS, SENTRY_DSN,
+  # S3_ENDPOINT_URL, S3_ACCESS_KEY, S3_SECRET_KEY (Tigris), JWT_SECRET (S4-MU-1)
+
+[processes]
+  app = "uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips=* --no-server-header"
+  worker = "/usr/local/bin/mara-worker"
+
+[http_service]
+  internal_port = 8000
+  processes = ["app"]
+  force_https = true
+  auto_stop_machines = "off"        # NFR-19 (%99 uptime): prod hiç uyumaz
+  auto_start_machines = true
+  min_machines_running = 2          # tek makine yeniden başlarken API ayakta kalsın
+  [http_service.concurrency]
+    type = "connections"            # SSE bağlantıları uzun ömürlü
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "15s"
+    timeout = "5s"
+    method = "GET"
+    path = "/api/v1/health"
+
+[[vm]]
+  processes = ["app"]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+
+# 2 worker makinesi × max_jobs 10 = 20 eşzamanlı iş (NFR-04). Sayı: fly scale count worker=2
+[[vm]]
+  processes = ["worker"]
+  size = "shared-cpu-2x"
+  memory = "1gb"

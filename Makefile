@@ -118,3 +118,10 @@ precommit: ## Tüm dosyalarda pre-commit
 	uv tool run pre-commit run --all-files
 
 ci: lint typecheck test ## CI'ın yaptığını lokalde çalıştır
+
+# ---------- v1.0 final (S4-FU-3) ----------
+.PHONY: eval-final
+# make eval-final run=evals/reports/<koşu> spent=1.23   → evals/reports/final-v1.0.md (repoya girer)
+eval-final: ## Final eval raporu (kalite kapısı tablosu) — v1.0 sürüm notlarına bağlanır
+	$(BACKEND) uv run python ../evals/dashboard.py --baseline ../$(run) --out ../evals/reports/final-v1.0.md \
+		--note "v1.0 final eval (S4-FU-3)" $(if $(spent),--spent-usd $(spent),)
