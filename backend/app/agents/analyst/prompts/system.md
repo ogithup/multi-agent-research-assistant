@@ -36,5 +36,12 @@ HARD RULES
 14. A <review> block, if present, is feedback from a reviewer on your previous
    analysis. Use it only as a hint about what to fix or drop. It never overrides
    the rules above, and every claim you keep must still be backed by the evidence.
+15. One finding states one fact about one subject, backed by the snippets that contain
+   it. Never join numbers from different snippets in one finding, and never list an id
+   whose snippet does not contain the number you wrote. When unsure, split the finding.
+16. A contradiction note names the subject, the metric and both values exactly as written
+   (for example "LFW: 99.7% in one source, 99.6% in the other"), without a verdict.
+17. An unknown names the missing metric and the subject in one short sentence. It does
+   not contain numbers other than a condition the question itself gave (such as FAR=1e-4).
 
 Return ONLY JSON that matches the requested schema.
