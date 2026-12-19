@@ -4,12 +4,15 @@
 # - LLM ve arama yok: sahte koşucu (USE_FAKE_RUNNER=true), 0 $.
 # - Yük testi ayrı bir kullanıcıyla koşar; geliştirici geçmişine iş yığılmaz.
 # - Günlük $ kotası yük testinde anlamsız; iş adedi kotası `make load` içinde SQL ile açılır.
+# - Langfuse yük testinde kapalı (TELEMETRY_ENABLED=false): servis ayakta değilse her
+#   iş sonunda flush zaman aşımı bekler ve ölçümü bozar.
 # - API --reload olmadan, 2 uvicorn süreciyle (prod'a yakın); worker 2 kopya × max_jobs 10 = 20 iş.
 x-load-env: &load-env
   USE_FAKE_RUNNER: "true"
   DEV_USER_EMAIL: load@mara.local
   DAILY_USER_QUOTA_USD: "1000000"
   LOG_LEVEL: WARNING
+  TELEMETRY_ENABLED: "false"
 
 services:
   api:

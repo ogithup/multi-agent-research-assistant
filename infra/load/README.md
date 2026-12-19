@@ -64,8 +64,11 @@ Diğer ayarlar: `LOAD_DEPTH` (varsayılan `quick`), `LOAD_JOB_TIMEOUT_S` (120).
   açar; elle koşarken bunu yapmazsanız 21. işten sonra 429 alırsınız.
 - **Sahte koşucu hızlı:** İşler saniyeler içinde biter, yani bu test gerçek LLM süresini değil,
   altyapının eşzamanlılığını ölçer. Gerçek süre ve maliyet eval'de (`make eval`) ölçülür.
-- Locust dosyası bir sahte API'ye karşı 20 kullanıcı ile denendi; eşik kontrolü ve rapor üretimi çalışıyor.
-  Gerçek yığınla ilk koşunun sonucu `mara_summary.md` olarak PR'a eklenecek.
+- **Langfuse kapalı:** Yük katmanı `TELEMETRY_ENABLED=false` ayarlar. Langfuse ayakta değilken her iş
+  sonunda trace gönderimi zaman aşımına kadar bekliyor; ilk koşuda bu yüzden işler 36-180 sn sürdü,
+  ilk SSE olayı p95 44 sn ve başarı %56 çıktı. Telemetri kapalıyken aynı test 5/5 eşiği geçti
+  (19.12.2026: 20 kullanıcı, 3 dk, 1038 iş, %100 başarı, ilk SSE olayı p95 0,34 sn).
+- **Port:** 8000 başka bir uygulamada doluysa `make load API_PORT=8099`.
 
 ## Elle (make olmadan)
 
