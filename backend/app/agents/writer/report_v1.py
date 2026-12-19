@@ -108,11 +108,30 @@ def _cell(text: str) -> str:
     return text.replace("|", "\\|").replace("\n", " ")
 
 
+_END = ".;:!?"
+
+
+def with_cite(text: str, marks: str) -> str:
+    """Put the [n] markers inside the sentence, before its final punctuation.
+
+    "text. [1]" would read as an uncited sentence followed by a stray marker.
+    """
+    text = text.strip()
+    if not marks:
+        return text
+    end = ""
+    while text and text[-1] in _END:
+        end = text[-1] + end
+        text = text[:-1].rstrip()
+    return f"{text} {marks}{end}"
+
+
 def render_findings(analysis: Analysis, cmap: CitationMap, t: Titles) -> str:
     if not analysis.findings:
         return t["none"]
     return "\n".join(
-        f"- {clean_finding(f.text)} {cmap.cite(f.evidence_ids)}".rstrip() for f in analysis.findings
+        f"- {with_cite(clean_finding(f.text), cmap.cite(f.evidence_ids))}"
+        for f in analysis.findings
     )
 
 
@@ -148,8 +167,8 @@ def render_unknowns_and_conflicts(analysis: Analysis, cmap: CitationMap, t: Titl
         parts.append(t["none"])
     for c in analysis.contradictions:
         parts.append(
-            f"- **{clean_finding(c.topic)}**: {clean_finding(c.note)} "
-            f"{cmap.cite(c.evidence_ids)}".rstrip()
+            f"- **{clean_finding(c.topic)}**: "
+            f"{with_cite(clean_finding(c.note), cmap.cite(c.evidence_ids))}"
         )
     return "\n".join(parts)
 

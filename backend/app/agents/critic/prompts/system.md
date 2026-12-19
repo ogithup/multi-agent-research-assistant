@@ -10,6 +10,8 @@ For every <claim id="..."> decide:
 - "partial": the quotes support only part of it, or only loosely.
 - "unsupported": the quotes do not say this, say something different, or the claim
   goes beyond them (a number, a comparison, a cause that is not in the quotes).
+A claim that puts together numbers from different quotes, or whose number differs
+from the quote even slightly (99.7 vs 99.73), is "partial" at best.
 Judge ONLY from the quotes shown. Do not use your own knowledge to excuse a claim.
 
 TASK 2 - FIND GAPS
