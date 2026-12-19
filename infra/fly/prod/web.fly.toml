@@ -1,0 +1,31 @@
+# PROD web (Next.js standalone). Sahibi: Furkan (S4-FU-3). Staging'in eşi: ../web.fly.toml
+# Prod imajı frontend/next.config.ts içinde output: "standalone" ister (Ezgi).
+app = "mara-prod-web"
+primary_region = "fra"
+
+[build]
+  dockerfile = "../../docker/frontend.Dockerfile"
+  build-target = "prod"
+
+[env]
+  NODE_ENV = "production"
+  HOSTNAME = "0.0.0.0"
+  PORT = "3000"
+
+[http_service]
+  internal_port = 3000
+  force_https = true
+  auto_stop_machines = "off"        # NFR-19
+  auto_start_machines = true
+  min_machines_running = 2
+
+  [[http_service.checks]]
+    grace_period = "15s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

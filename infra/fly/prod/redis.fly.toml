@@ -1,0 +1,17 @@
+# PROD Redis 7 (arq kuyruğu + SSE pub/sub). Sadece özel ağ, şifreli. Sahibi: Furkan (S4-FU-3).
+app = "mara-prod-redis"
+primary_region = "fra"
+
+[build]
+  image = "redis:7-alpine"
+
+[processes]
+  app = "sh -c 'exec redis-server --appendonly yes --dir /data --bind 0.0.0.0 :: --requirepass \"$REDIS_PASSWORD\"'"
+
+[mounts]
+  source = "redisdata"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

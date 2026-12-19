@@ -28,6 +28,9 @@ Sprint 2 (S2-FU-2):
 
     # job sonu (Muhammed): trace çıktısı + maliyet metriği
     telemetry.finish_job(job, final_state)
+
+Sprint 4 (S4-FU-3): SENTRY_DSN varsa hata takibi bu paket import edilirken açılır
+(``errors.init_error_tracking``); kod tarafında çağrı gerekmez.
 """
 
 from app.telemetry import metrics
@@ -37,6 +40,7 @@ from app.telemetry.context import (
     current_trace_id,
     structlog_trace_processor,
 )
+from app.telemetry.errors import error_tracking_enabled, init_error_tracking
 from app.telemetry.hooks import LLMCallEvent, agent_step, job_trace, on_llm_call
 from app.telemetry.llm import TracedProvider, current_llm_role, instrument_gateway, llm_role
 from app.telemetry.nodes import (
@@ -48,6 +52,9 @@ from app.telemetry.nodes import (
 )
 from app.telemetry.tracing import NoopTracer, Tracer, get_tracer, init_telemetry, set_tracer
 
+# FastAPI uygulaması kurulmadan önce (app.main modül seviyesinde kurar); DSN yoksa no-op.
+init_error_tracking()
+
 __all__ = [
     "LLMCallEvent",
     "NoopTracer",
@@ -58,8 +65,10 @@ __all__ = [
     "current_job_id",
     "current_llm_role",
     "current_trace_id",
+    "error_tracking_enabled",
     "finish_job",
     "get_tracer",
+    "init_error_tracking",
     "init_telemetry",
     "instrument_gateway",
     "job_trace",

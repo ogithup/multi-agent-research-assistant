@@ -1,0 +1,171 @@
+# PROD deploy (S4-FU-3 · sahibi: Furkan). Kurulum: infra/fly/README.md §7
+#
+# Tetikleyici: v* etiketi (örn. v1.0.0, S4-OG-3) ya da elle (Actions → Deploy prod → ref).
+# Akış: DB yedeği (db-backup.yml) → "production" ortam onayı → API + worker → web →
+#       duman testi → Sentry sürümü (varsa) → özet + geri alma komutu.
+# Staging'den farkı: otomatik değil, her deploy'dan önce yedek alınır, GitHub ortamında
+# "Required reviewers" ile insan onayı beklenir.
+#
+# Repo ayarları:
+#   secret    FLY_PROD_API_TOKEN       fly tokens create deploy ... (README §7.2)
+#   secret    SENTRY_AUTH_TOKEN (ops.) Sentry → Settings → Auth Tokens (project:releases)
+#   variable  SENTRY_ORG, SENTRY_PROJECT (ops.)
+#   variable  FLY_PROD_API_APP / FLY_PROD_WEB_APP (ops.)  varsayılan mara-prod-api / mara-prod-web
+#   environment "production"  → Required reviewers: Furkan, Oğuz
+name: Deploy prod
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Deploy edilecek etiket/commit (örn. v1.0.0)"
+        required: true
+        default: main
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  API_APP: ${{ vars.FLY_PROD_API_APP || 'mara-prod-api' }}
+  WEB_APP: ${{ vars.FLY_PROD_WEB_APP || 'mara-prod-web' }}
+
+jobs:
+  backup:
+    uses: ./.github/workflows/db-backup.yml
+    with:
+      target: prod
+      label: pre-deploy
+    secrets: inherit
+
+  deploy:
+    needs: backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment:
+      name: production
+      url: https://${{ vars.FLY_PROD_WEB_APP || 'mara-prod-web' }}.fly.dev
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_PROD_API_TOKEN }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      REF: ${{ inputs.ref || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+          fetch-depth: 0
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: env.FLY_API_TOKEN != ''
+
+      - name: Ne deploy edilecek?
+        id: plan
+        run: |
+          sha=$(git rev-parse HEAD)
+          token=$([ -n "$FLY_API_TOKEN" ] && echo true || echo false)
+          web=false
+          if grep -Eqs 'output:\s*["'\'']standalone' frontend/next.config.*; then web=true; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "short=${sha:0:12}" >> "$GITHUB_OUTPUT"
+          echo "token=$token" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          # Geri alma için şu anki imaj (ilk deploy'da boş; bulunamazsa elle: flyctl releases --image).
+          prev=""
+          if [ "$token" = true ]; then
+            prev=$(flyctl releases -a "$API_APP" --image --json 2>/dev/null \
+                    | jq -r '[.[] | (.ImageRef // .imageRef // .image_ref // empty)][0] // empty' || true)
+          fi
+          echo "prev=$prev" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Prod deploy · \`$REF\` · \`${sha:0:7}\`"
+            echo "| Bileşen | Durum |"
+            echo "|---|---|"
+            echo "| FLY_PROD_API_TOKEN | $([ "$token" = true ] && echo var || echo '**yok → deploy atlandı**') |"
+            echo "| API + worker (\`$API_APP\`) | deploy |"
+            echo "| Web (\`$WEB_APP\`) | $([ "$web" = true ] && echo deploy || echo 'atlandı: next.config içinde output: \"standalone\" yok') |"
+            echo "| Önceki API imajı | \`${prev:-ilk deploy}\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$token" = true ] || echo "::warning::FLY_PROD_API_TOKEN yok, deploy atlandı (README §7)."
+
+      - name: API + worker (release_command → alembic upgrade head)
+        if: steps.plan.outputs.token == 'true'
+        run: |
+          flyctl deploy . \
+            --config infra/fly/prod/api.fly.toml \
+            --app "$API_APP" \
+            --dockerfile infra/docker/backend.Dockerfile \
+            --build-target prod \
+            --remote-only \
+            --image-label "${REF//\//-}-${{ steps.plan.outputs.short }}" \
+            --env APP_RELEASE="${{ steps.plan.outputs.short }}" \
+            --env APP_VERSION="${REF#v}" \
+            --wait-timeout 8m
+
+      - name: Web
+        if: steps.plan.outputs.token == 'true' && steps.plan.outputs.web == 'true'
+        run: |
+          flyctl deploy . \
+            --config infra/fly/prod/web.fly.toml \
+            --app "$WEB_APP" \
+            --dockerfile infra/docker/frontend.Dockerfile \
+            --build-target prod \
+            --build-arg NEXT_PUBLIC_API_BASE_URL="https://$API_APP.fly.dev" \
+            --remote-only \
+            --image-label "${REF//\//-}-${{ steps.plan.outputs.short }}" \
+            --wait-timeout 8m
+
+      - name: Duman testi
+        id: smoke
+        if: steps.plan.outputs.token == 'true'
+        run: |
+          check() {  # check <ad> <url> [beklenen içerik]
+            for i in $(seq 1 20); do
+              body=$(curl -s --max-time 10 -w '\n%{http_code}' "$2" || true)
+              code=$(echo "$body" | tail -n1)
+              if [ "$code" = "200" ] && { [ -z "${3:-}" ] || echo "$body" | grep -q "$3"; }; then
+                echo "$1 OK ($2)"; return 0
+              fi
+              echo "$1 bekleniyor ($code) ..."; sleep 6
+            done
+            echo "::error::$1 sağlıksız: $2"; return 1
+          }
+          check api "https://$API_APP.fly.dev/api/v1/health" '"status"'
+          if [ "${{ steps.plan.outputs.web }}" = true ]; then check web "https://$WEB_APP.fly.dev/"; fi
+
+      - name: Duman testi kırıldıysa geri al
+        if: failure() && steps.smoke.outcome == 'failure' && steps.plan.outputs.prev != ''
+        run: |
+          echo "::error::Duman testi başarısız, önceki imaja dönülüyor: ${{ steps.plan.outputs.prev }}"
+          flyctl deploy --app "$API_APP" --config infra/fly/prod/api.fly.toml \
+            --image "${{ steps.plan.outputs.prev }}" --wait-timeout 8m
+          echo "⚠️ Otomatik geri alındı: \`${{ steps.plan.outputs.prev }}\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Sentry sürümü
+        if: steps.plan.outputs.token == 'true' && env.SENTRY_AUTH_TOKEN != '' && vars.SENTRY_ORG != ''
+        env:
+          SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+          SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+        uses: getsentry/action-release@v3
+        with:
+          environment: prod
+          release: ${{ steps.plan.outputs.short }}
+
+      - name: Özet
+        if: always() && steps.plan.outputs.token == 'true'
+        run: |
+          {
+            echo
+            echo "Canlı: https://$WEB_APP.fly.dev · API: https://$API_APP.fly.dev/api/v1/health"
+            echo
+            echo "Geri almak için:"
+            echo '```'
+            echo "flyctl releases -a $API_APP --image"
+            echo "flyctl deploy -a $API_APP --config infra/fly/prod/api.fly.toml --image ${{ steps.plan.outputs.prev || '<önceki imaj>' }}"
+            echo '```'
+            echo "Deploy öncesi DB yedeği: bu koşunun artifact'ları (db-prod-*-pre-deploy)."
+          } >> "$GITHUB_STEP_SUMMARY"

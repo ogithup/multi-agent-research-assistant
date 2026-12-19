@@ -1,0 +1,110 @@
+# Veritabanı yedeği (S4-FU-3 · sahibi: Furkan). Geri yükleme: infra/fly/README.md §7.4
+#
+# Her gece 03:30 (TR) prod, elle istenen ortam, ve her prod deploy'dan önce (deploy-prod.yml çağırır).
+# Yöntem: DB makinesinde pg_dump -Fc → sftp ile indir → pg_restore --list ile doğrula →
+#   BACKUP_PASSPHRASE varsa gpg (AES256) ile şifrele → artifact (prod 30 gün, staging 7 gün).
+# Fly volume snapshot'ları ayrıca günlük alınır (db.fly.toml snapshot_retention); bu iş, makineden
+# bağımsız, indirilebilir ikinci bir kopyadır.
+#
+# Secrets: FLY_PROD_API_TOKEN (prod), FLY_API_TOKEN (staging), BACKUP_PASSPHRASE (önerilir)
+# Variables (ops.): FLY_PROD_DB_APP (mara-prod-db), FLY_DB_APP (mara-staging-db)
+name: DB backup
+
+on:
+  schedule:
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Ortam"
+        type: choice
+        options: [prod, staging]
+        default: prod
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        default: prod
+      label:
+        type: string
+        default: pre-deploy
+
+concurrency:
+  group: db-backup-${{ inputs.target || 'prod' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TARGET: ${{ inputs.target || 'prod' }}
+      LABEL: ${{ inputs.label || github.event_name }}
+      FLY_API_TOKEN: ${{ (inputs.target || 'prod') == 'prod' && secrets.FLY_PROD_API_TOKEN || secrets.FLY_API_TOKEN }}
+      DB_APP: ${{ (inputs.target || 'prod') == 'prod' && (vars.FLY_PROD_DB_APP || 'mara-prod-db') || (vars.FLY_DB_APP || 'mara-staging-db') }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Token var mı?
+        id: plan
+        run: |
+          if [ -z "$FLY_API_TOKEN" ]; then
+            echo "token=false" >> "$GITHUB_OUTPUT"
+            echo "### DB yedeği atlandı: $TARGET için Fly token'ı yok" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "token=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "stamp=$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_OUTPUT"
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: steps.plan.outputs.token == 'true'
+
+      - name: pg_dump (DB makinesinde)
+        if: steps.plan.outputs.token == 'true'
+        run: |
+          flyctl ssh console -a "$DB_APP" -C \
+            "sh -c 'pg_dump -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Fc -Z 6 -f /tmp/mara-backup.dump && ls -l /tmp/mara-backup.dump'"
+          flyctl ssh sftp get /tmp/mara-backup.dump "mara-$TARGET.dump" -a "$DB_APP"
+          flyctl ssh console -a "$DB_APP" -C "rm -f /tmp/mara-backup.dump"
+
+      - name: Doğrula (pg_restore --list)
+        if: steps.plan.outputs.token == 'true'
+        run: |
+          size=$(stat -c %s "mara-$TARGET.dump")
+          [ "$size" -gt 1024 ] || { echo "::error::Yedek çok küçük ($size bayt)"; exit 1; }
+          docker run --rm -v "$PWD:/b" pgvector/pgvector:pg16 pg_restore --list "/b/mara-$TARGET.dump" > toc.txt
+          tables=$(grep -c " TABLE DATA " toc.txt || true)
+          echo "tablo verisi: $tables"
+          [ "$tables" -gt 0 ] || { echo "::error::Yedekte tablo verisi yok"; exit 1; }
+          sha256sum "mara-$TARGET.dump" | tee SHA256SUMS
+          {
+            echo "### DB yedeği · $TARGET · ${{ steps.plan.outputs.stamp }} ($LABEL)"
+            echo "| Boyut | Tablo verisi | SHA-256 |"
+            echo "|---|---|---|"
+            echo "| $((size / 1024)) KB | $tables | \`$(cut -c1-16 SHA256SUMS)…\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Şifrele (BACKUP_PASSPHRASE varsa)
+        if: steps.plan.outputs.token == 'true'
+        run: |
+          if [ -n "$BACKUP_PASSPHRASE" ]; then
+            gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback \
+              --passphrase-fd 0 -o "mara-$TARGET.dump.gpg" "mara-$TARGET.dump" <<< "$BACKUP_PASSPHRASE"
+            rm -f "mara-$TARGET.dump"
+            echo "Şifreli (AES256)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::BACKUP_PASSPHRASE yok: yedek şifresiz saklanıyor (sadece repo erişimi olanlar indirebilir)."
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.token == 'true'
+        with:
+          name: db-${{ env.TARGET }}-${{ steps.plan.outputs.stamp }}-${{ env.LABEL }}
+          path: |
+            mara-${{ env.TARGET }}.dump*
+            SHA256SUMS
+            toc.txt
+          retention-days: ${{ env.TARGET == 'prod' && 30 || 7 }}
+          if-no-files-found: error
