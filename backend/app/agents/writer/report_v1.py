@@ -15,6 +15,13 @@ from typing import Any
 
 from app.agents.base import AgentContext
 from app.agents.writer.citations import is_valid_source_link
+from app.agents.writer.safety import (
+    as_bullets,
+    clean_finding,
+    clean_model_text,
+    limits_fallback,
+    normalize_lang,
+)
 from app.llm.gateway import BudgetExceededError
 from app.orchestrator.contracts import Analysis, Citation, ComparisonTable, Report, Source
 from app.orchestrator.events import emit
@@ -104,7 +111,9 @@ def _cell(text: str) -> str:
 def render_findings(analysis: Analysis, cmap: CitationMap, t: Titles) -> str:
     if not analysis.findings:
         return t["none"]
-    return "\n".join(f"- {f.text} {cmap.cite(f.evidence_ids)}".rstrip() for f in analysis.findings)
+    return "\n".join(
+        f"- {clean_finding(f.text)} {cmap.cite(f.evidence_ids)}".rstrip() for f in analysis.findings
+    )
 
 
 def render_table(table: ComparisonTable | None, cmap: CitationMap, t: Titles) -> str:
@@ -133,12 +142,15 @@ def render_table(table: ComparisonTable | None, cmap: CitationMap, t: Titles) ->
 
 def render_unknowns_and_conflicts(analysis: Analysis, cmap: CitationMap, t: Titles) -> str:
     parts = [f"### {t['unknown_h']}"]
-    parts += [f"- {u}" for u in analysis.unknowns] or [t["none"]]
+    parts += [f"- {clean_finding(u)}" for u in analysis.unknowns] or [t["none"]]
     parts.append(f"\n### {t['conflict_h']}")
     if not analysis.contradictions:
         parts.append(t["none"])
     for c in analysis.contradictions:
-        parts.append(f"- **{c.topic}**: {c.note} {cmap.cite(c.evidence_ids)}".rstrip())
+        parts.append(
+            f"- **{clean_finding(c.topic)}**: {clean_finding(c.note)} "
+            f"{cmap.cite(c.evidence_ids)}".rstrip()
+        )
     return "\n".join(parts)
 
 
@@ -201,8 +213,8 @@ def to_report(markdown: str, summary: str, cmap: CitationMap, state: ResearchSta
 
 
 async def run_v1(state: ResearchState, ctx: AgentContext) -> dict[str, Any]:
-    lang = state["params"].lang
-    t = TITLES.get(lang, TITLES["tr"])
+    lang = normalize_lang(state["params"].lang)
+    t = TITLES[lang]
     analysis = state["analysis"]
     if analysis is None:
         raise ValueError("Writer v1 needs an Analysis")
@@ -225,7 +237,7 @@ async def run_v1(state: ResearchState, ctx: AgentContext) -> dict[str, Any]:
         raw = await _llm_text(
             ctx, "summary.md", f"Language: {lang}\n<findings>\n{findings_md}\n</findings>"
         )
-        summary = strip_invalid_citations(raw, valid)
+        summary = strip_invalid_citations(clean_model_text(raw), valid)
     except BudgetExceededError:
         raise
     except Exception:
@@ -245,12 +257,18 @@ async def run_v1(state: ResearchState, ctx: AgentContext) -> dict[str, Any]:
     )
     try:
         limits = await _llm_text(ctx, "limitations.md", f"Language: {lang}\n<facts>{facts}</facts>")
-        limits = re.sub(r"\[\d+\]", "", limits)
+        limits = as_bullets(clean_model_text(re.sub(r"\[\d+\]", "", limits)))
     except BudgetExceededError:
         raise
     except Exception:
         log.exception("writer could not produce the limitations")
-        limits = f"- {facts}"
+        limits = limits_fallback(
+            lang,
+            unknowns=len(analysis.unknowns),
+            contradictions=len(analysis.contradictions),
+            unreachable=len(unreachable_items(state)),
+            sources=len(valid),
+        )
     await push(f"## {t['limits']}\n{limits}")
 
     # The bibliography comes last: numbers are final once every section is written.
