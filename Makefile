@@ -128,18 +128,20 @@ eval-baseline: ## Bir koşudan baseline raporu (evals/reports/baseline-<tarih>.m
 .PHONY: load security
 LOAD_COMPOSE := $(COMPOSE) -f infra/load/compose.load.yaml
 LOAD_RUN     := $(shell date +%Y%m%d-%H%M%S)
+# 8000 portu başka bir uygulamada doluysa: make load API_PORT=8099
+LOAD_API     := http://localhost:$(or $(API_PORT),8000)
 LOAD_DIR     := infra/load/reports/$(LOAD_RUN)
 LOAD_SQL     := UPDATE users SET quota = 1000000 WHERE email = 'load@mara.local';
 users    ?= 20
 duration ?= 3m
 load: env ## Yük testi: 20 eşzamanlı iş, sahte LLM (0 $), 2 worker; eşikleri kontrol eder
 	$(LOAD_COMPOSE) up -d --build --scale worker=2 api worker
-	@echo "API bekleniyor..."; for i in $$(seq 1 60); do curl -fs http://localhost:8000/api/v1/health >/dev/null && break; sleep 2; done
-	@curl -fs "http://localhost:8000/api/v1/reports?page_size=1" >/dev/null  # yük kullanıcısını oluşturur
+	@echo "API bekleniyor..."; for i in $$(seq 1 60); do curl -fs $(LOAD_API)/api/v1/health >/dev/null && break; sleep 2; done
+	@curl -fs "$(LOAD_API)/api/v1/reports?page_size=1" >/dev/null  # yük kullanıcısını oluşturur
 	$(COMPOSE) exec -T -e LOAD_SQL="$(LOAD_SQL)" postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "$$LOAD_SQL"'
 	@mkdir -p $(LOAD_DIR)
 	uv tool run --from "locust>=2.32,<3" locust -f infra/load/locustfile.py --headless \
-		-u $(users) -r 5 -t $(duration) --host http://localhost:8000 \
+		-u $(users) -r 5 -t $(duration) --host $(LOAD_API) \
 		--csv $(LOAD_DIR)/mara --html $(LOAD_DIR)/mara.html --exit-code-on-error 0 --only-summary
 	uv run --no-project python infra/load/check_thresholds.py $(LOAD_DIR)/mara
 	@echo "Normal geliştirme moduna dönmek için: make up"
