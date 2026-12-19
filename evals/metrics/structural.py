@@ -2,6 +2,10 @@
 
 - citation_integrity: metindeki her [n] kaynakçada var mı? (NFR-08'in yerel öncülü)
 - uncited_numeric_ratio: sayı içeren cümlelerden kaçında [n] yok? (FR-12)
+  Yalnız iddia içeren bölümler sayılır: Yöntem, Erişilemeyen Kaynaklar ve Sınırlılıklar
+  koşunun kendisini anlatır (kaynak sayısı, URL, bütçe), kaynak iddiası değildir. URL ve DOI
+  içindeki rakamlar da sayı sayılmaz. Cümle sonu noktadan sonra gelen [n] ("... LFW. [1]")
+  önceki cümleye aittir.
 - orphan_references: kaynakçada olup metinde hiç atıf almayanlar
 - term_coverage: beklenen terimlerin (ör. LFW, IJB-C) raporda geçme oranı
 - section_coverage: beklenen başlıkların varlığı
@@ -21,6 +25,19 @@ _BIB_ENTRY = re.compile(r"^\s*(?:[-*]\s*)?\[(\d{1,3})\]\s*(.+)$", re.MULTILINE)
 _URL = re.compile(r"https?://\S+|10\.\d{4,9}/\S+")
 _NUMBER = re.compile(r"(?<![\[\w])\d+(?:[.,]\d+)?\s*(?:%|ms|M|B|GFLOPs?|MFLOPs?|x)?(?![\]\w])")
 _SENT_SPLIT = re.compile(r"(?<=[.!?])\s+|\n+")
+_H2 = re.compile(r"^##\s+(.+?)\s*$", re.MULTILINE)
+_LEADING_CITES = re.compile(r"^((?:\[\d{1,3}\]\s*)+)(.*)$")
+# Kaynak iddiası taşımayan, koşuyu anlatan bölümler (writer/report_v1.py TITLES ile aynı).
+NON_CLAIM_SECTIONS = frozenset(
+    {
+        "yöntem",
+        "erişilemeyen kaynaklar",
+        "sınırlılıklar",
+        "method",
+        "unreachable sources",
+        "limitations",
+    }
+)
 
 
 @dataclass(slots=True)
@@ -49,6 +66,36 @@ def split_body_and_bibliography(markdown: str) -> tuple[str, str]:
     return markdown[: m.start()], markdown[m.end() :]
 
 
+def claim_text(body: str) -> str:
+    """Gövdeden iddia taşımayan bölümleri (NON_CLAIM_SECTIONS) çıkarır."""
+    heads = list(_H2.finditer(body))
+    if not heads:
+        return body
+    parts = [body[: heads[0].start()]]
+    for i, h in enumerate(heads):
+        end = heads[i + 1].start() if i + 1 < len(heads) else len(body)
+        if h.group(1).strip().lower() not in NON_CLAIM_SECTIONS:
+            parts.append(body[h.start() : end])
+    return "".join(parts)
+
+
+def _sentences(text: str) -> list[str]:
+    """Cümlelere böler; noktadan sonra gelen [n] işaretlerini önceki cümleye bağlar."""
+    out: list[str] = []
+    for raw in _SENT_SPLIT.split(text):
+        sent = raw.strip()
+        if not sent:
+            continue
+        m = _LEADING_CITES.match(sent)
+        if m and out and not out[-1].startswith(("#", "|")):
+            out[-1] = f"{out[-1]} {m.group(1).strip()}"
+            sent = m.group(2).strip()
+            if not sent:
+                continue
+        out.append(sent)
+    return out
+
+
 def score_report(markdown: str, expected: dict[str, Any] | None = None) -> StructuralScores:
     expected = expected or {}
     body, bib = split_body_and_bibliography(markdown)
@@ -66,11 +113,10 @@ def score_report(markdown: str, expected: dict[str, Any] | None = None) -> Struc
     )
 
     numeric = uncited = 0
-    for sent in _SENT_SPLIT.split(body):
-        stripped = sent.strip()
-        if not stripped or stripped.startswith("#"):
+    for stripped in _sentences(claim_text(body)):
+        if stripped.startswith("#"):
             continue
-        if _NUMBER.search(_CITE.sub("", stripped)):
+        if _NUMBER.search(_CITE.sub("", _URL.sub("", stripped))):
             numeric += 1
             if not _CITE.search(stripped):
                 uncited += 1
