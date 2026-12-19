@@ -94,6 +94,16 @@ gen-api: ## OpenAPI'den frontend tiplerini üret (schema.d.ts elle düzenlenmez)
 check-api: gen-api ## Tipler OpenAPI ile uyumlu mu? (CI bunu çalıştırır)
 	@git diff --exit-code -- $(API_TYPES) || (echo "schema.d.ts güncel değil: make gen-api çalıştırıp commit edin" && exit 1)
 
+# ---------- E2E (S4-FU-1) ----------
+.PHONY: e2e e2e-stack
+E2E := cd e2e &&
+
+e2e: ## Playwright E2E, sahte API ile (Docker/anahtar yok): frontend build + 8 senaryo
+	$(E2E) pnpm install --frozen-lockfile && pnpm exec playwright install chromium && pnpm exec playwright test
+
+e2e-stack: ## Playwright E2E, çalışan yığına karşı (önce: make up, .env'de USE_FAKE_RUNNER=true)
+	$(E2E) pnpm install --frozen-lockfile && E2E_MODE=stack pnpm exec playwright test
+
 # ---------- Eval ----------
 eval-smoke: ## Eval koşucusunu sahte hedefle dene (anahtar gerekmez)
 	$(BACKEND) uv run python ../evals/run_eval.py --target fake --limit 3
