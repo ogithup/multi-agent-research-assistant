@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from app.agents.base import AgentContext
-from app.agents.writer.citations import is_valid_source_link
+from app.agents.writer.citations import check_evidence_quotes, is_valid_source_link
 from app.agents.writer.safety import (
     as_bullets,
     clean_finding,
@@ -71,10 +71,14 @@ class CitationMap:
     source_numbers: dict[str, int] = field(default_factory=dict)  # source_id -> n
     evidence_to_source: dict[str, str] = field(default_factory=dict)
     sources: dict[str, Source] = field(default_factory=dict)  # citable sources only
+    # Evidence whose quote is not in its source text: it must never back a [n] marker.
+    unsupported: set[str] = field(default_factory=set)
 
     def numbers_for(self, evidence_ids: list[str]) -> list[int]:
         numbers: set[int] = set()
         for evidence_id in evidence_ids:
+            if evidence_id in self.unsupported:
+                continue
             source_id = self.evidence_to_source.get(evidence_id)
             # An unreachable source or one without a valid link never gets a number.
             if source_id is None or source_id not in self.sources:
@@ -95,6 +99,11 @@ def build_citation_map(state: ResearchState) -> CitationMap:
     for source in state["sources"]:
         if source.accessible and is_valid_source_link(source.url or source.doi):
             cmap.sources[source.id] = source
+    cmap.unsupported = {
+        c.evidence_id
+        for c in check_evidence_quotes(state["evidence"], state["sources"])
+        if c.status == "missing"
+    }
     return cmap
 
 
@@ -272,7 +281,8 @@ async def run_v1(state: ResearchState, ctx: AgentContext) -> dict[str, Any]:
 
     facts = (
         f"unknowns={len(analysis.unknowns)}; contradictions={len(analysis.contradictions)}; "
-        f"unreachable_sources={len(unreachable_items(state))}; sources_cited={len(valid)}"
+        f"unreachable_sources={len(unreachable_items(state))}; sources_cited={len(valid)}; "
+        f"citations_removed={len(cmap.unsupported)}"
     )
     try:
         limits = await _llm_text(ctx, "limitations.md", f"Language: {lang}\n<facts>{facts}</facts>")
