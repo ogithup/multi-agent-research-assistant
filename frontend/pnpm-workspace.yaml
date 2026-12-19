@@ -1,3 +1,9 @@
 allowBuilds:
   sharp: false
   unrs-resolver: false
+
+# Güvenlik: shadcn CLI'nin geçişli bağımlılıklarındaki açıklar (pnpm audit, S4-FU-2).
+# shadcn çalışma zamanında import edilmiyor; yalnızca CLI zinciri yamalı sürüme çekiliyor.
+overrides:
+  "cross-spawn@>=7.0.0 <7.1.1": "^7.1.1"
+  "minimatch@>=11.0.6 <11.0.10": "^11.0.10"

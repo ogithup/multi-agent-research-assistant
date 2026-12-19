@@ -123,6 +123,32 @@ eval-dashboard: ## evals/reports'taki koşulardan maliyet/kalite paneli: evals/r
 eval-baseline: ## Bir koşudan baseline raporu (evals/reports/baseline-<tarih>.md, repoya girer)
 	$(BACKEND) uv run python ../evals/dashboard.py --baseline ../$(run) $(if $(spent),--spent-usd $(spent),)
 
+# ---------- Yük + güvenlik (S4-FU-2) ----------
+# make load [users=20] [duration=3m]  → infra/load/reports/<zaman>/ (CSV, HTML, özet). Ayrıntı: infra/load/README.md
+.PHONY: load security
+LOAD_COMPOSE := $(COMPOSE) -f infra/load/compose.load.yaml
+LOAD_RUN     := $(shell date +%Y%m%d-%H%M%S)
+LOAD_DIR     := infra/load/reports/$(LOAD_RUN)
+LOAD_SQL     := UPDATE users SET quota = 1000000 WHERE email = 'load@mara.local';
+users    ?= 20
+duration ?= 3m
+load: env ## Yük testi: 20 eşzamanlı iş, sahte LLM (0 $), 2 worker; eşikleri kontrol eder
+	$(LOAD_COMPOSE) up -d --build --scale worker=2 api worker
+	@echo "API bekleniyor..."; for i in $$(seq 1 60); do curl -fs http://localhost:8000/api/v1/health >/dev/null && break; sleep 2; done
+	@curl -fs "http://localhost:8000/api/v1/reports?page_size=1" >/dev/null  # yük kullanıcısını oluşturur
+	$(COMPOSE) exec -T -e LOAD_SQL="$(LOAD_SQL)" postgres sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -c "$$LOAD_SQL"'
+	@mkdir -p $(LOAD_DIR)
+	uv tool run --from "locust>=2.32,<3" locust -f infra/load/locustfile.py --headless \
+		-u $(users) -r 5 -t $(duration) --host http://localhost:8000 \
+		--csv $(LOAD_DIR)/mara --html $(LOAD_DIR)/mara.html --exit-code-on-error 0 --only-summary
+	uv run --no-project python infra/load/check_thresholds.py $(LOAD_DIR)/mara
+	@echo "Normal geliştirme moduna dönmek için: make up"
+
+security: ## Güvenlik taramaları (CI security iş akışının aynısı): bandit + pnpm audit + gitleaks
+	$(BACKEND) uv run python -m bandit -q -c pyproject.toml -r app -ll -b ../infra/security/bandit-baseline.json
+	@if [ -f frontend/package.json ]; then $(FRONTEND) pnpm audit --prod --audit-level high; fi
+	docker run --rm -v "$$PWD:/repo" zricethezav/gitleaks:v8.21.2 git /repo --redact --exit-code 1
+
 # ---------- Toplu ----------
 precommit: ## Tüm dosyalarda pre-commit
 	uv tool run pre-commit run --all-files
