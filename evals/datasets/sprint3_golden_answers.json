@@ -1,7 +1,7 @@
 {
   "dataset_name": "sprint3_golden_answers_v0",
   "owner": "macide",
-  "description": "Sprint 3 icin ilk altin cevaplar. Yalnizca birincil kaynaktan dogrulanan degerler yazildi; dogrulanamayan alanlar 'bilinmiyor' olarak birakildi. Hedef 30 soru; simdilik 7.",
+  "description": "Altın cevaplar. Yalnızca birincil kaynaktan (makale özeti veya metni) doğrulanan değerler yazıldı; doğrulanamayan alanlar 'unknown' olarak bırakıldı. 30 soru: eval_01-10 için Sprint 3'te 7 cevap, S4'te eval_03/04/08 ve eval_11-30 eklendi (kaynak: arXiv özetleri).",
   "based_on": "sprint1_eval_draft_v0",
   "questions": [
     {
@@ -176,6 +176,479 @@
         "README donanımı belirtilmemiş, RTF doğrudan türetilmedi"
       ],
       "min_sources": 4
+    },
+    {
+      "id": "eval_03",
+      "golden_summary": "Yoğun geri getirme alan içi testlerde BM25'i belirgin şekilde geçer (DPR, top-20'de %9-19 mutlak). Ancak BEIR'in sıfır-atış değerlendirmesinde BM25 sağlam bir taban çizgisidir; yoğun modeller dağılım dışında çoğu zaman geride kalır, yeniden sıralama ve geç etkileşim en iyi sonucu verir. BGE-M3 gibi modeller yoğun, seyrek ve çok vektörlü getirmeyi tek modelde sunarak hibrit kurulumu kolaylaştırır. Akademik makale QA'da hibrit ve yalnız yoğun arama arasındaki sayısal Recall@k/MRR farkı bu kaynaklarda verilmez.",
+      "key_facts": [
+        {
+          "claim": "DPR, Lucene-BM25'i top-20 pasaj doğruluğunda %9-19 mutlak farkla geçer (alan içi açık alan QA)",
+          "source": "arXiv 2004.04906"
+        },
+        {
+          "claim": "BEIR (18 veri seti): BM25 sağlam taban çizgisi; yoğun ve seyrek modeller verimli ama dağılım dışında çoğu zaman geride; re-ranking ve late-interaction en iyi",
+          "source": "arXiv 2104.08663"
+        },
+        {
+          "claim": "BGE-M3 dense, sparse ve multi-vector geri getirmeyi aynı modelde yapar",
+          "source": "arXiv 2402.03216"
+        }
+      ],
+      "unknown": [
+        "Akademik makale QA'da hibrit ve dense-only için Recall@k, MRR, NDCG değerleri",
+        "Hibrit ağırlıklandırmanın (ör. RRF) etkisi"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_04",
+      "golden_summary": "Çok ajanlı LLM sistemlerinin popüler testlerdeki kazancı çoğu zaman küçüktür. MAST çalışması 7 çerçeveden 1600'den fazla izi inceleyerek 3 kategoride 14 hata türü tanımlar: sistem tasarımı sorunları, ajanlar arası uyumsuzluk ve görev doğrulama. Merkezi orkestratör ile merkeziyetsiz mimarinin gecikme ve token maliyeti karşılaştırması bu kaynaklarda sayısal olarak verilmez.",
+      "key_facts": [
+        {
+          "claim": "MAS'ın popüler testlerdeki başarım kazancı çoğu zaman küçüktür",
+          "source": "arXiv 2503.13657"
+        },
+        {
+          "claim": "MAST-Data: 7 MAS çerçevesinden 1600+ iz; MAST taksonomisi 150 izden, uzman uyumu kappa=0,88",
+          "source": "arXiv 2503.13657"
+        },
+        {
+          "claim": "14 hata türü, 3 kategori: sistem tasarımı, ajanlar arası uyumsuzluk, görev doğrulama",
+          "source": "arXiv 2503.13657"
+        }
+      ],
+      "unknown": [
+        "Supervisor ile swarm/handoff mimarilerinin gecikme ve token maliyeti sayıları",
+        "Hata toleransı oranları"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_08",
+      "golden_summary": "HNSW, logaritmik karmaşıklıkla ölçeklenen çok katmanlı grafik indekstir ve önceki açık kaynak vektör yöntemlerini geçer; pgvector, Qdrant ve Milvus da HNSW indeksi sunar. FAISS'in GPU uygulaması önceki GPU yöntemlerinden 8,5 kat hızlıdır. 1 milyon vektörde pgvector, Qdrant ve Milvus'un p95 gecikme ve recall karşılaştırması için birincil kaynakta doğrulanmış bir değer bulunamadı.",
+      "key_facts": [
+        {
+          "claim": "HNSW: çok katmanlı yakınlık grafikleri, logaritmik karmaşıklık; yüksek recall'da ve kümelenmiş veride komşu seçim sezgiseliyle başarım artar",
+          "source": "arXiv 1603.09320"
+        },
+        {
+          "claim": "FAISS GPU: önceki GPU en iyi yöntemine göre 8,5 kat hızlı k-NN; 1 milyar vektör grafiği 4 GPU'da 12 saatten az",
+          "source": "arXiv 1702.08734"
+        }
+      ],
+      "unknown": [
+        "1M vektörde pgvector, Qdrant, Milvus için p95 gecikme",
+        "Recall@10 ve QPS değerleri (bağımsız, doğrulanmış kıyaslama yok)"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_11",
+      "golden_summary": "LoRA, GPT-3 175B'ye göre eğitilebilir parametreyi 10.000 kat, GPU belleğini 3 kat azaltır ve tam ince ayarla eşit ya da daha iyi kalite verir. QLoRA, 4-bit nicemlenmiş dondurulmuş modelin üzerine LoRA ekleyerek 65B modeli tek 48GB GPU'da ince ayarlar ve 16-bit ince ayar başarımını korur; Guanaco, Vicuna testinde ChatGPT'nin %99,3'üne ulaşır.",
+      "key_facts": [
+        {
+          "claim": "LoRA: GPT-3 175B Adam ince ayarına göre eğitilebilir parametre 10.000 kat, GPU bellek ihtiyacı 3 kat azalır; ek çıkarım gecikmesi yoktur",
+          "source": "arXiv 2106.09685"
+        },
+        {
+          "claim": "QLoRA: 65B model tek 48GB GPU'da, 16-bit ince ayar başarımı korunarak ince ayarlanır",
+          "source": "arXiv 2305.14314"
+        },
+        {
+          "claim": "QLoRA yenilikleri: 4-bit NormalFloat (NF4), double quantization, paged optimizers",
+          "source": "arXiv 2305.14314"
+        },
+        {
+          "claim": "Guanaco, Vicuna testinde ChatGPT'nin %99,3'üne tek GPU'da 24 saatlik ince ayarla ulaşır",
+          "source": "arXiv 2305.14314"
+        }
+      ],
+      "unknown": [
+        "Aynı model ve görevde LoRA ile QLoRA'nın doğrudan doğruluk farkı",
+        "7B/13B modeller için GB cinsinden bellek değerleri"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_12",
+      "golden_summary": "FlashAttention is an IO-aware exact attention that gives linear memory, 15% end-to-end speedup on BERT-large and 3x on GPT-2, but reaches only 25-40% of peak FLOPs/s. FlashAttention-2 improves work partitioning for about 2x speedup over FlashAttention, 50-73% of peak FLOPs/s on A100 and up to 225 TFLOPs/s per A100 (72% MFU) in GPT training.",
+      "key_facts": [
+        {
+          "claim": "FlashAttention: 15% end-to-end speedup on BERT-large (seq 512) vs MLPerf 1.1 record, 3x on GPT-2 (seq 1K), 2.4x on long-range arena",
+          "source": "arXiv 2205.14135"
+        },
+        {
+          "claim": "FlashAttention reaches only 25-40% of theoretical max FLOPs/s",
+          "source": "arXiv 2307.08691"
+        },
+        {
+          "claim": "FlashAttention-2: ~2x speedup over FlashAttention, 50-73% of max FLOPs/s on A100",
+          "source": "arXiv 2307.08691"
+        },
+        {
+          "claim": "FlashAttention-2 GPT training up to 225 TFLOPs/s per A100 (72% model FLOPs utilization)",
+          "source": "arXiv 2307.08691"
+        }
+      ],
+      "unknown": [
+        "Results on H100 or consumer GPUs",
+        "Inference latency comparison"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_13",
+      "golden_summary": "Mistral 7B, GQA ve kayan pencere dikkatiyle tüm testlerde Llama 2 13B'yi geçer. Mixtral 8x7B aynı mimaride katman başına 8 uzman kullanan seyrek MoE'dir; token başına 2 uzman seçilir, 47B parametreye erişip 13B aktif parametre kullanır, 32k bağlamla eğitilmiştir ve Llama 2 70B ile GPT-3.5'i geçer ya da eşler.",
+      "key_facts": [
+        {
+          "claim": "Mistral 7B tüm testlerde Llama 2 13B'yi, akıl yürütme, matematik ve kodda Llama 1 34B'yi geçer; GQA ve sliding window attention kullanır",
+          "source": "arXiv 2310.06825"
+        },
+        {
+          "claim": "Mixtral 8x7B: katman başına 8 uzman, token başına 2 uzman; 47B parametre, 13B aktif",
+          "source": "arXiv 2401.04088"
+        },
+        {
+          "claim": "Mixtral 32k token bağlamla eğitildi; Llama 2 70B ve GPT-3.5'i tüm testlerde geçer ya da eşler",
+          "source": "arXiv 2401.04088"
+        }
+      ],
+      "unknown": [
+        "Mistral 7B'nin bağlam uzunluğu sayısı (özetlerde yok)",
+        "İki modelin aynı donanımda çıkarım hızı"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_14",
+      "golden_summary": "Kaplan ve ark. kaybın model boyutu, veri ve hesapla kuvvet yasasıyla ölçeklendiğini; sabit bütçede çok büyük modelleri görece az veriyle eğitip yakınsamadan önce durdurmanın optimal olduğunu söyler. Chinchilla çalışması 400'den fazla model eğitip model boyutu ve token sayısının eşit ölçeklenmesi gerektiğini bulur; Gopher bütçesiyle 70B parametre ve 4 kat veriyle eğitilen Chinchilla, Gopher 280B'yi geçer ve MMLU'da %67,5 alır.",
+      "key_facts": [
+        {
+          "claim": "Kayıp; model boyutu, veri boyutu ve hesapla kuvvet yasası izler; büyük modeller daha örnek-verimlidir, optimal eğitim çok büyük model + görece az veri",
+          "source": "arXiv 2001.08361"
+        },
+        {
+          "claim": "Chinchilla: 70M-16B+ arası 400'den fazla model, 5-500B token; model boyutu iki katına çıkınca token sayısı da iki katına çıkmalı",
+          "source": "arXiv 2203.15556"
+        },
+        {
+          "claim": "Chinchilla 70B, Gopher ile aynı bütçe ve 4 kat veri; Gopher 280B, GPT-3 175B, MT-NLG 530B'yi geçer; MMLU %67,5 (Gopher'a göre >7 puan)",
+          "source": "arXiv 2203.15556"
+        }
+      ],
+      "unknown": [
+        "Kaplan'ın sayısal üs (exponent) değerleri (özette yok)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_15",
+      "golden_summary": "DPR çift kodlayıcıyla Lucene-BM25'i top-20 pasaj doğruluğunda %9-19 mutlak farkla geçer. BEIR'in 18 veri setli sıfır-atış değerlendirmesinde ise BM25 sağlam bir taban çizgisidir; yoğun ve seyrek modeller hesapça verimli olsa da çoğu zaman yeniden sıralama ve geç etkileşim modellerinin gerisinde kalır.",
+      "key_facts": [
+        {
+          "claim": "DPR, Lucene-BM25'i top-20 pasaj geri getirme doğruluğunda %9-19 mutlak farkla geçer",
+          "source": "arXiv 2004.04906"
+        },
+        {
+          "claim": "BEIR: 18 veri seti, 10 geri getirme sistemi; BM25 sağlam taban çizgisi, yoğun modeller dağılım dışı genellemede çoğu zaman geride",
+          "source": "arXiv 2104.08663"
+        }
+      ],
+      "unknown": [
+        "BEIR'de DPR'nin sayısal nDCG@10 değerleri (özette yok)"
+      ],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_16",
+      "golden_summary": "Late interaction keeps one vector per token, which is more effective but inflates storage by an order of magnitude. ColBERTv2 adds residual compression and denoised supervision, reaching state-of-the-art quality in and out of domain while cutting the late-interaction footprint by 6-10x. BEIR finds late-interaction and re-ranking models achieve the best zero-shot results on average at higher compute cost.",
+      "key_facts": [
+        {
+          "claim": "Late interaction inflates space footprint by an order of magnitude; ColBERTv2 reduces it by 6-10x with state-of-the-art quality",
+          "source": "arXiv 2112.01488"
+        },
+        {
+          "claim": "On BEIR, re-ranking and late-interaction models achieve the best average zero-shot performance but at high computational cost",
+          "source": "arXiv 2104.08663"
+        }
+      ],
+      "unknown": [
+        "Absolute index sizes in GB",
+        "Query latency numbers"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_17",
+      "golden_summary": "HNSW, iç içe yakınlık grafiklerinden oluşan çok katmanlı yapıyla logaritmik karmaşıklık ölçeklemesi sağlar ve önceki açık kaynak vektör yöntemlerini geçer. FAISS'in GPU tasarımı k-seçimini teorik tepenin %55'ine kadar çalıştırır, önceki GPU yöntemlerinden 8,5 kat hızlıdır ve 1 milyar vektörlük grafiği 4 GPU'da 12 saatten kısa sürede kurar.",
+      "key_facts": [
+        {
+          "claim": "HNSW: çok katmanlı yakınlık grafikleri, logaritmik karmaşıklık; önceki açık kaynak vektör yöntemlerini belirgin şekilde geçer",
+          "source": "arXiv 1603.09320"
+        },
+        {
+          "claim": "FAISS GPU: k-seçim teorik tepenin %55'ine kadar; önceki GPU en iyi yöntemine göre 8,5 kat hızlı",
+          "source": "arXiv 1702.08734"
+        },
+        {
+          "claim": "Yfcc100M 95 milyon görüntüde k-NN grafiği 35 dakikada; 1 milyar vektör 4 Maxwell Titan X GPU'da 12 saatten az",
+          "source": "arXiv 1702.08734"
+        }
+      ],
+      "unknown": [
+        "Aynı veri setinde HNSW ile FAISS-GPU'nun recall/QPS karşılaştırması"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_18",
+      "golden_summary": "vLLM, işletim sistemlerindeki sanal bellek ve sayfalamadan esinlenen PagedAttention ile KV önbellekte sıfıra yakın israf ve istekler arası paylaşım sağlar. Aynı gecikmede verimi FasterTransformer ve Orca'ya göre 2-4 kat artırır; kazanç uzun dizilerde, büyük modellerde ve karmaşık kod çözmede daha belirgindir.",
+      "key_facts": [
+        {
+          "claim": "PagedAttention: KV önbellekte sıfıra yakın israf, istek içi ve istekler arası paylaşım",
+          "source": "arXiv 2309.06180"
+        },
+        {
+          "claim": "vLLM aynı gecikmede verimi FasterTransformer ve Orca'ya göre 2-4 kat artırır",
+          "source": "arXiv 2309.06180"
+        }
+      ],
+      "unknown": [
+        "GB cinsinden bellek tasarrufu",
+        "Belirli model/GPU için token/sn değerleri"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_19",
+      "golden_summary": "DPO reparameterizes the RLHF reward so the optimal policy is obtained with a simple classification loss, removing the separate reward model fitting and RL sampling loop. It is stable and lightweight, exceeds PPO-based RLHF in controlling sentiment and matches or improves response quality in summarization and single-turn dialogue.",
+      "key_facts": [
+        {
+          "claim": "DPO solves the standard RLHF problem with a simple classification loss, no sampling from the LM during fine-tuning",
+          "source": "arXiv 2305.18290"
+        },
+        {
+          "claim": "DPO exceeds PPO-based RLHF in sentiment control and matches or improves quality in summarization and single-turn dialogue",
+          "source": "arXiv 2305.18290"
+        }
+      ],
+      "unknown": [
+        "Numeric win rates (not in abstract)",
+        "Training compute comparison in GPU hours"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_20",
+      "golden_summary": "ReAct akıl yürütme izleri ile eylemleri iç içe üretir; Wikipedia API ile HotpotQA ve Fever'da halüsinasyonu azaltır, ALFWorld ve WebShop'ta yalnızca 1-2 bağlam içi örnekle taklit ve pekiştirmeli öğrenme yöntemlerini %34 ve %10 mutlak başarı farkıyla geçer. Toolformer ise hangi API'yi ne zaman çağıracağını her API için birkaç gösterimle öz-denetimli öğrenir; hesap makinesi, soru-cevap, iki arama motoru, çeviri ve takvim araçlarıyla sıfır-atış başarımı artar.",
+      "key_facts": [
+        {
+          "claim": "ReAct, ALFWorld ve WebShop'ta taklit ve RL yöntemlerini %34 ve %10 mutlak başarı farkıyla, 1-2 bağlam içi örnekle geçer",
+          "source": "arXiv 2210.03629"
+        },
+        {
+          "claim": "ReAct, HotpotQA ve Fever'da basit Wikipedia API ile CoT'deki halüsinasyon ve hata yayılımını azaltır",
+          "source": "arXiv 2210.03629"
+        },
+        {
+          "claim": "Toolformer: her API için birkaç gösterimle öz-denetimli; hesap makinesi, Q&A, iki arama motoru, çeviri, takvim",
+          "source": "arXiv 2302.04761"
+        }
+      ],
+      "unknown": [
+        "Toolformer'ın sayısal test sonuçları (özette yok)",
+        "İki yöntemin aynı görevde doğrudan karşılaştırması"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_21",
+      "golden_summary": "Standart RAG, gerekip gerekmediğine bakmadan sabit sayıda pasaj ekler; bu da modelin esnekliğini azaltabilir. Self-RAG tek bir modeli gerektiğinde getirme yapacak ve yansıma tokenlarıyla hem pasajları hem kendi çıktısını eleştirecek şekilde eğitir. 7B ve 13B Self-RAG, açık alan soru-cevap, akıl yürütme ve olgu doğrulamada ChatGPT ile getirme destekli Llama2-chat'i geçer ve uzun metinde olgusallık ile atıf doğruluğunu artırır.",
+      "key_facts": [
+        {
+          "claim": "Self-RAG: gerektiğinde getirme, yansıma tokenlarıyla öz-eleştiri; 7B ve 13B",
+          "source": "arXiv 2310.11511"
+        },
+        {
+          "claim": "Self-RAG, ChatGPT ve getirme destekli Llama2-chat'i açık alan QA, akıl yürütme ve olgu doğrulamada geçer; uzun metinde olgusallık ve atıf doğruluğu artar",
+          "source": "arXiv 2310.11511"
+        }
+      ],
+      "unknown": [
+        "Sayısal doğruluk ve atıf doğruluğu değerleri (özette yok)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_22",
+      "golden_summary": "No. On multi-document QA and key-value retrieval, performance is often highest when relevant information is at the beginning or end of the context and degrades significantly when it is in the middle, even for explicitly long-context models.",
+      "key_facts": [
+        {
+          "claim": "Performance is highest with relevant information at the start or end and degrades significantly in the middle of long contexts, even for long-context models",
+          "source": "arXiv 2307.03172"
+        },
+        {
+          "claim": "Tasks used: multi-document question answering and key-value retrieval",
+          "source": "arXiv 2307.03172"
+        }
+      ],
+      "unknown": [
+        "Accuracy drop numbers by position (not in abstract)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_23",
+      "golden_summary": "BGE-M3 100'den fazla dilde anlamsal geri getirmeyi destekler; yoğun, çok vektörlü ve seyrek geri getirmeyi aynı modelde yapar ve 8.192 tokena kadar girdileri işler; çok dilli, diller arası ve uzun belge testlerinde en iyi sonuçlara ulaşır. MTEB 8 görev, 58 veri seti ve 112 dili kapsar; 33 modelin karşılaştırmasında tüm görevlerde baskın tek bir yöntem çıkmamıştır.",
+      "key_facts": [
+        {
+          "claim": "BGE-M3: 100+ dil; dense, multi-vector ve sparse geri getirme tek modelde; 8.192 tokena kadar girdi",
+          "source": "arXiv 2402.03216"
+        },
+        {
+          "claim": "MTEB: 8 görev, 58 veri seti, 112 dil, 33 model; tüm görevlerde baskın tek bir embedding yöntemi yok",
+          "source": "arXiv 2210.07316"
+        }
+      ],
+      "unknown": [
+        "BGE-M3'ün Türkçe için ayrı sayısal sonucu",
+        "MTEB skor değerleri (özette yok)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_24",
+      "golden_summary": "RAGAS, insan etiketli doğru cevaba ihtiyaç duymadan getirmenin ilgili bağlamı bulma yeteneğini, LLM'in bu bağlama sadakatini ve üretim kalitesini ölçen metrikler önerir. LLM-as-a-Judge çalışmasında GPT-4 gibi güçlü yargıçlar insan tercihleriyle %80'in üzerinde uyuşur; ancak konum, ayrıntı uzunluğu ve kendini kayırma yanlılıkları vardır.",
+      "key_facts": [
+        {
+          "claim": "RAGAS: referanssız; getirme bağlam ilgisi, sadakat ve üretim kalitesi boyutları",
+          "source": "arXiv 2309.15217"
+        },
+        {
+          "claim": "Güçlü LLM yargıçlar insan tercihleriyle >%80 uyuşur (insan-insan düzeyi); position, verbosity, self-enhancement yanlılıkları",
+          "source": "arXiv 2306.05685"
+        }
+      ],
+      "unknown": [
+        "RAGAS metriklerinin insan yargısıyla sayısal uyumu (özette yok)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_25",
+      "golden_summary": "Phi-3-mini 3,8B parametreli ve 3,3T token ile eğitilmiştir; MMLU'da %69 ve MT-bench'te 8,38 alarak Mixtral 8x7B ve GPT-3.5 ile yarışır ve telefona kurulabilecek kadar küçüktür. Phi-3-small (7B) ve Phi-3-medium (14B) MMLU'da %75 ve %78 alır. Mixtral ise 47B toplam, 13B aktif parametreye sahiptir.",
+      "key_facts": [
+        {
+          "claim": "Phi-3-mini: 3,8B parametre, 3,3T token; MMLU %69, MT-bench 8,38; telefona kurulabilir",
+          "source": "arXiv 2404.14219"
+        },
+        {
+          "claim": "Phi-3-small 7B / Phi-3-medium 14B (4,8T token): MMLU %75 / %78, MT-bench 8,7 / 8,9",
+          "source": "arXiv 2404.14219"
+        },
+        {
+          "claim": "Mixtral 8x7B: 47B parametre, 13B aktif",
+          "source": "arXiv 2401.04088"
+        }
+      ],
+      "unknown": [
+        "Telefonda token/sn değeri (özette yok)",
+        "Mixtral ve GPT-3.5'in MMLU değerleri (bu özetlerde yok)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_26",
+      "golden_summary": "LLaMA models range from 7B to 65B parameters and are trained on trillions of tokens using only publicly available datasets. LLaMA-13B outperforms GPT-3 (175B) on most benchmarks, and LLaMA-65B is competitive with Chinchilla-70B and PaLM-540B.",
+      "key_facts": [
+        {
+          "claim": "LLaMA: 7B-65B, trained on trillions of tokens from publicly available data only",
+          "source": "arXiv 2302.13971"
+        },
+        {
+          "claim": "LLaMA-13B outperforms GPT-3 175B on most benchmarks; LLaMA-65B competitive with Chinchilla-70B and PaLM-540B",
+          "source": "arXiv 2302.13971"
+        }
+      ],
+      "unknown": [
+        "Exact token counts per model (not in abstract)",
+        "Per-benchmark scores"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_27",
+      "golden_summary": "Whisper 680.000 saatlik çok dilli ve çok görevli internet verisiyle eğitilmiştir. İnce ayar olmadan, sıfır-atış aktarımda standart testlerde genelleşir ve çoğu zaman tam denetimli sonuçlarla rekabet eder; doğruluk ve dayanıklılıkta insanlara yaklaşır.",
+      "key_facts": [
+        {
+          "claim": "Whisper: 680.000 saat çok dilli, çok görevli denetim",
+          "source": "arXiv 2212.04356"
+        },
+        {
+          "claim": "Sıfır-atışta, ince ayar olmadan tam denetimli sonuçlarla çoğu zaman rekabetçi; insan doğruluğuna ve dayanıklılığına yaklaşır",
+          "source": "arXiv 2212.04356"
+        }
+      ],
+      "unknown": [
+        "Test bazında WER değerleri (özette yok)",
+        "Türkçe WER"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_28",
+      "golden_summary": "ViT, görüntü yamalarına doğrudan uygulanan saf bir transformer'dır. Büyük veride ön eğitilip ImageNet, CIFAR-100 ve VTAB gibi orta ve küçük ölçekli testlere aktarıldığında en iyi CNN'lerle kıyaslanabilir sonuçlar verir ve eğitim için belirgin şekilde daha az hesap gerektirir. Yüksek başarım büyük ön eğitim verisine bağlıdır.",
+      "key_facts": [
+        {
+          "claim": "Görüntü yamalarına uygulanan saf transformer, büyük veride ön eğitimle en iyi CNN'lerle kıyaslanabilir ve eğitimde belirgin şekilde daha az hesap gerektirir",
+          "source": "arXiv 2010.11929"
+        },
+        {
+          "claim": "Aktarım testleri: ImageNet, CIFAR-100, VTAB",
+          "source": "arXiv 2010.11929"
+        }
+      ],
+      "unknown": [
+        "ImageNet top-1 değerleri (özette yok)",
+        "Ön eğitim veri seti boyutu (özette yok)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_29",
+      "golden_summary": "The Segment Anything project built SA-1B, the largest segmentation dataset to date, with over 1 billion masks on 11 million licensed, privacy-respecting images. SAM is promptable and transfers zero-shot to new image distributions and tasks, often competitive with or superior to prior fully supervised results.",
+      "key_facts": [
+        {
+          "claim": "SA-1B: over 1 billion masks on 11M licensed and privacy-respecting images",
+          "source": "arXiv 2304.02643"
+        },
+        {
+          "claim": "SAM is promptable and transfers zero-shot, often competitive with or better than fully supervised results",
+          "source": "arXiv 2304.02643"
+        }
+      ],
+      "unknown": [
+        "Per-task zero-shot metrics (not in abstract)"
+      ],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_30",
+      "golden_summary": "Spekülatif kod çözme, daha küçük bir yaklaşık modelin önerdiği tokenları büyük modelde paralel doğrular; yeni bir örnekleme yöntemiyle çıktı dağılımı değişmez. Yeniden eğitim ya da mimari değişikliği gerektirmez; T5-XXL'de standart T5X uygulamasına göre aynı çıktılarla 2-3 kat hızlanma sağlar.",
+      "key_facts": [
+        {
+          "claim": "Yaklaşık modelin önerileri büyük modelde paralel doğrulanır; çıktı dağılımı değişmez, yeniden eğitim gerekmez",
+          "source": "arXiv 2211.17192"
+        },
+        {
+          "claim": "T5-XXL'de T5X'e göre aynı çıktılarla 2-3 kat hızlanma",
+          "source": "arXiv 2211.17192"
+        }
+      ],
+      "unknown": [
+        "Decoder-only LLM'lerde (ör. Llama) hızlanma değeri (özette yok)"
+      ],
+      "min_sources": 3
     }
   ]
 }
