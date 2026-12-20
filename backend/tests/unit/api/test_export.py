@@ -99,7 +99,7 @@ async def test_other_users_report_is_not_exported(client: httpx.AsyncClient) -> 
     rid = await _report_id(client)  # dev user (no token)
     tokens = (
         await client.post(
-            "/api/v1/auth/register", json={"email": "eve@example.com", "password": "sifre-12345"}
+            "/api/v1/auth/register", json={"email": "eve@example.com", "password": "sifre-123456"}
         )
     ).json()
     r = await client.get(

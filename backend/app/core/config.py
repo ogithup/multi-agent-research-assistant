@@ -124,6 +124,12 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
+    def _check_cors(self) -> Settings:
+        if self.ENV in ("staging", "prod") and "*" in self.CORS_ORIGINS:
+            raise ValueError("CORS_ORIGINS must list exact origins in staging/prod, not '*'")
+        return self
+
+    @model_validator(mode="after")
     def _check_jwt_secret(self) -> Settings:
         if self.ENV in ("staging", "prod") and (
             len(self.JWT_SECRET) < 32 or self.JWT_SECRET.startswith("dev-only")

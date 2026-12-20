@@ -27,7 +27,10 @@ TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 @pytest.fixture
 def settings(monkeypatch: pytest.MonkeyPatch) -> Settings:
     monkeypatch.setenv("CORS_ORIGINS", "http://localhost:3000,http://example.test")
-    return Settings(ENV="test", LOG_JSON=False, DATABASE_URL=TEST_DATABASE_URL)
+    # Tests poll job status quickly; rate limits are covered by tests/unit/api/test_auth.py.
+    return Settings(
+        ENV="test", LOG_JSON=False, DATABASE_URL=TEST_DATABASE_URL, RATE_LIMIT_ENABLED=False
+    )
 
 
 @pytest.fixture

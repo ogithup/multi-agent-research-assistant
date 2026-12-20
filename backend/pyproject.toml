@@ -135,6 +135,8 @@ filterwarnings = ["ignore::DeprecationWarning:litellm.*"]
 
 [tool.coverage.run]
 source = ["app"]
+# SQLAlchemy async runs DB code in greenlets; without this those lines count as missed.
+concurrency = ["greenlet", "thread"]
 omit = ["app/**/tests/*", "migrations/*"]
 
 [tool.coverage.report]

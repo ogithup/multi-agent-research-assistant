@@ -20,10 +20,11 @@ bandit, pip-audit, pnpm audit, gitleaks, güvenlik birim testleri (SSRF, robots,
 | V12 Dosyalar | Muhammed, Rumeysa |
 
 **v1.0 için kapatılması gerekenler** (kırmızılar, öncelik sırasıyla):
-1. V2/V3: `/auth/register|login|refresh` hâlâ 501 (S4-MU-1). Tüm istekler sabit geliştirici kullanıcısıyla çalışıyor.
-2. V13.2 / V11: Rate limit yok. `slowapi` bağımlılıklarda var ama hiçbir uçta kullanılmıyor (S4-MU-1).
-3. V14.4: Güvenlik başlıkları yok (S4-MU-3). Prod'da Fly `force_https` var, HSTS/CSP/nosniff yok.
-4. V8.3: `DELETE /me` (KVKK, NFR-13) yok (S4-MU-3).
+1. ~~V2/V3: auth 501~~ → S4-MU-1 ile kapandı (JWT + argon2id). **Kalan:** frontend istekleri token göndermiyor, bu yüzden staging/prod'da `AUTH_REQUIRED=false` (Ezgi'nin issue'su); açılınca tüm uçlar token ister.
+2. ~~V13.2 / V11: rate limit yok~~ → S4-MU-1: IP başına 120/dk, giriş uçlarında 10/dk.
+3. ~~V14.4: güvenlik başlıkları yok~~ → S4-MU-3: nosniff, DENY, no-referrer, CSP, HSTS (staging/prod).
+4. ~~V8.3: `DELETE /me` yok~~ → S4-MU-3: hesap ve tüm verisi anında silinir.
+5. V3.5: token'lar `localStorage`'da (frontend). Refresh token'ı HttpOnly çereze taşımak v1.1'e kaldı.
 
 ## V1 Mimari, tasarım, tehdit modeli
 
@@ -38,20 +39,20 @@ bandit, pip-audit, pnpm audit, gitleaks, güvenlik birim testleri (SSRF, robots,
 
 | # | Gereksinim | Durum | Kanıt / not |
 |---|---|---|---|
-| 2.1.1 | Şifre ≥ 12 karakter (ASVS) | ⏳ | `schemas/auth.py` sözleşme var, uç 501. Frontend kayıtta `minLength=6`: 12'ye çekilmeli (Ezgi) |
-| 2.1.7 | Sızmış şifre kontrolü | ⏳ | S4-MU-1 kapsamında karar verilmeli (k-anon HIBP veya yerel liste) |
-| 2.2.1 | Brute force koruması (rate limit / kilit) | ❌ | slowapi kurulu, kullanılmıyor |
-| 2.4.1 | Şifreler güçlü tek yönlü hash ile | ⏳ | `argon2-cffi` bağımlılıkta, uygulama S4-MU-1 |
+| 2.1.1 | Şifre ≥ 12 karakter (ASVS) | ⚠️ | Backend 12–128 karakter zorunlu (S4-MU-3, `schemas/auth.py`). Frontend kayıtta `minLength=6`: 12'ye çekilmeli (Ezgi); kısa şifre şimdilik 422 alır |
+| 2.1.7 | Sızmış şifre kontrolü | ❌ | v1.0'da yok (dış servise bağımlılık istemedik); v1.1: k-anon HIBP |
+| 2.2.1 | Brute force koruması (rate limit / kilit) | ✅ | Giriş uçlarında IP başına 10/dk (`core/ratelimit.py::auth_rate_limit`, S4-MU-1); hesap kilidi yok |
+| 2.4.1 | Şifreler güçlü tek yönlü hash ile | ✅ | argon2id (`core/security.py`), parametre değişince girişte yeniden hash |
 | 2.5.x | Kimlik bilgisi kurtarma güvenli | — | v1.0 kapsamında şifre sıfırlama yok |
-| 2.10.x | Servis hesapları / gömülü şifre yok | ✅→⏳ | Kodda sabit şifre yok (gitleaks); geliştirici kullanıcısı (`DEV_USER_EMAIL`) auth gelince kalkmalı |
+| 2.10.x | Servis hesapları / gömülü şifre yok | ⚠️ | Kodda sabit şifre yok (gitleaks). Geliştirici kullanıcısı şifresiz, giriş yapamaz; sadece `AUTH_REQUIRED` kapalıyken tokensız isteklerde kullanılır |
 
 ## V3 Oturum yönetimi
 
 | # | Gereksinim | Durum | Kanıt / not |
 |---|---|---|---|
-| 3.2.x | Oturum anahtarı girişte üretilir, yeterli entropi | ⏳ | JWT S4-MU-1 |
+| 3.2.x | Oturum anahtarı girişte üretilir, yeterli entropi | ✅ | HS256 JWT, `jti` rastgele; `JWT_SECRET` staging/prod'da ≥ 32 karakter zorunlu (yoksa API açılmaz) |
 | 3.3.1 | Çıkışta oturum sonlanır | ⚠️ | Frontend çıkışta token'ları siliyor (`lib/auth.ts::clearAuthSession`, E2E ile doğrulandı). Sunucu tarafı refresh iptali S4-MU-1 |
-| 3.3.2 | Oturum süresi sınırlı | ⏳ | `JWT_ACCESS_TTL_MIN=15`, `JWT_REFRESH_TTL_DAYS=7` yapılandırmada, uygulama S4-MU-1 |
+| 3.3.2 | Oturum süresi sınırlı | ✅ | Access 15 dk, refresh 7 gün (`ACCESS_TOKEN_MINUTES`, `REFRESH_TOKEN_DAYS`) |
 | 3.5.x | Token'lar güvenli saklanır | ❌ | Access ve refresh token `localStorage`'da: XSS'te çalınabilir. Öneri: refresh token'ı `HttpOnly; Secure; SameSite=Strict` çerez |
 
 ## V4 Erişim kontrolü
@@ -60,7 +61,7 @@ bandit, pip-audit, pnpm audit, gitleaks, güvenlik birim testleri (SSRF, robots,
 |---|---|---|---|
 | 4.1.1 | Erişim kuralları sunucuda uygulanır | ✅ | Tüm rapor/iş sorguları `ResearchJob.user_id == user.id`: `services/report_service.py` |
 | 4.2.1 | IDOR: başkasının kaydına erişilemez | ⚠️ | Sorgular `user_id` ile süzülüyor, kayıt yoksa 404. İki kullanıcılı test auth gelince eklenmeli (şu an herkes geliştirici kullanıcısı) |
-| 4.3.1 | Yönetim arayüzleri korumalı | ⚠️ | `/docs` ve `/openapi.json` prod'da da açık; Grafana lokalde anonim Viewer. Prod'da `/docs` kapatılmalı |
+| 4.3.1 | Yönetim arayüzleri korumalı | ✅ | `/docs` ve `/openapi.json` prod'da kapalı (S4-MU-3); Grafana sadece lokalde (anonim Viewer) |
 
 ## V5 Girdi doğrulama, temizleme, kodlama
 
@@ -90,7 +91,7 @@ bandit, pip-audit, pnpm audit, gitleaks, güvenlik birim testleri (SSRF, robots,
 |---|---|---|---|
 | 8.2.1 | Hassas veri önbelleğe alınmaz | ✅ | API JSON cevapları; SSE `cache-control: no-cache` |
 | 8.3.1 | Hassas veri URL'de gönderilmez | ✅ | Token'lar header'da; SSE yalnızca `last_event_id` taşır |
-| 8.3.2 | Kullanıcı verisini silebilir (KVKK, NFR-13) | ⏳ | Rapor soft-delete var; `DELETE /me` S4-MU-3 |
+| 8.3.2 | Kullanıcı verisini silebilir (KVKK, NFR-13) | ✅ | `DELETE /me` (S4-MU-3): işler, raporlar, kanıtlar, yüklemeler, LangGraph checkpoint'leri ve MinIO dosyaları anında silinir; gerçek Postgres testi `tests/integration/test_account_deletion.py`. Langfuse/Sentry kayıtları kendi saklama süreleriyle silinir |
 | 8.3.x | Yedekler korumalı | ⏳ | Günlük şifreli olmayan `pg_dump` artifact'ı (S4-FU-3, 14 gün). Repo private olmalı; S3'e taşınırsa sunucu tarafı şifreleme |
 
 ## V9 İletişim
@@ -121,11 +122,11 @@ bandit, pip-audit, pnpm audit, gitleaks, güvenlik birim testleri (SSRF, robots,
 
 | # | Gereksinim | Durum | Kanıt / not |
 |---|---|---|---|
-| 13.1.x | CORS izin listesi | ✅ | `CORS_ORIGINS` ayarı; joker yok (`core/config.py`) |
+| 13.1.x | CORS izin listesi | ✅ | `CORS_ORIGINS`; staging/prod'da `*` reddedilir. Metot/başlık listesi dar, credentials kapalı (token başlıkta) |
 | 13.2.1 | İzin verilmeyen HTTP metotları reddedilir | ✅ | FastAPI rota bazlı (405) |
-| 13.2.x | Kimlik doğrulama tüm uçlarda | ⏳ | S4-MU-1 |
-| 13.x | Oran sınırı ve kota | ⚠️ | Günlük iş + $ kotası var (FR-18, `research_service.check_quota`); istek başına rate limit yok |
-| 13.x | Güvenlik başlıkları | ❌ | S4-MU-3: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `frame-ancestors`/CSP |
+| 13.2.x | Kimlik doğrulama tüm uçlarda | ⚠️ | Backend hazır (`AUTH_REQUIRED`); frontend token gönderene kadar staging/prod'da kapalı |
+| 13.x | Oran sınırı ve kota | ✅ | Günlük iş + $ kotası (FR-18) ve IP başına istek sınırı (S4-MU-1) |
+| 13.x | Güvenlik başlıkları | ✅ | `core/headers.py` (S4-MU-3): nosniff, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, CSP `default-src 'none'`, HSTS (staging/prod), auth ve `/me`'de `Cache-Control: no-store` |
 
 ## V14 Yapılandırma
 
@@ -135,7 +136,7 @@ bandit, pip-audit, pnpm audit, gitleaks, güvenlik birim testleri (SSRF, robots,
 | 14.2.x | Bağımlılık güncelliği | ✅ | Dependabot (pip, npm, docker, actions) |
 | 14.3.2 | Prod'da debug kapalı | ✅ | `DEBUG=False` varsayılan; prod `APP_ENV=prod` |
 | 14.3.3 | Sürüm bilgisi sızmaz | ⚠️ | `/api/v1/health` sürüm döner (izleme için bilinçli). `server` başlığı uvicorn: `--no-server-header` önerilir |
-| 14.4.x | Güvenlik başlıkları | ❌ | V13 ile aynı (S4-MU-3) |
+| 14.4.x | Güvenlik başlıkları | ✅ | V13 ile aynı (S4-MU-3) |
 | 14.5.x | Gizli bilgiler ortam değişkeni/secret | ✅ | `.env` repoda yok; Fly secrets, GitHub Actions secrets |
 | 14.x | Konteyner sertleştirme | ✅ | Prod imajları root değil: `infra/docker/backend.Dockerfile` (`USER app`), `frontend.Dockerfile` (`USER node`) |
 

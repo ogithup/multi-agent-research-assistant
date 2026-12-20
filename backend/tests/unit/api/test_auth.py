@@ -65,7 +65,8 @@ async def test_register_twice_is_conflict(client: httpx.AsyncClient) -> None:
 
 
 @pytest.mark.parametrize(
-    "body", [{"email": "not-an-email", "password": PASSWORD}, {"email": EMAIL, "password": "short"}]
+    "body",
+    [{"email": "not-an-email", "password": PASSWORD}, {"email": EMAIL, "password": "kisa-sifre1"}],
 )
 async def test_register_validates_input(client: httpx.AsyncClient, body: dict[str, str]) -> None:
     r = await client.post("/api/v1/auth/register", json=body)
