@@ -42,7 +42,12 @@ from app.services.storage import ObjectStorage
 
 logger = structlog.get_logger(__name__)
 
-_CHECKPOINT_TABLES = ("checkpoint_writes", "checkpoint_blobs", "checkpoints")
+# Fixed statements (no string building): one per LangGraph checkpoint table.
+_CHECKPOINT_DELETES: dict[str, str] = {
+    "checkpoint_writes": "DELETE FROM checkpoint_writes WHERE thread_id = ANY(:threads)",
+    "checkpoint_blobs": "DELETE FROM checkpoint_blobs WHERE thread_id = ANY(:threads)",
+    "checkpoints": "DELETE FROM checkpoints WHERE thread_id = ANY(:threads)",
+}
 
 
 @dataclass(slots=True)
@@ -57,13 +62,10 @@ async def _delete_checkpoints(session: AsyncSession, job_ids: list[uuid.UUID]) -
     if not job_ids or (await session.connection()).dialect.name != "postgresql":
         return
     threads = [str(j) for j in job_ids]
-    for table in _CHECKPOINT_TABLES:
+    for table, statement in _CHECKPOINT_DELETES.items():
         exists = await session.scalar(text("SELECT to_regclass(:t) IS NOT NULL"), {"t": table})
         if exists:
-            await session.execute(
-                text(f"DELETE FROM {table} WHERE thread_id = ANY(:threads)"),  # noqa: S608
-                {"threads": threads},
-            )
+            await session.execute(text(statement), {"threads": threads})
 
 
 async def delete_account(session: AsyncSession, user: User) -> DeletionPlan:
