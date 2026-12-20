@@ -1306,7 +1306,7 @@
             },
             "description": "Validation error"
           },
-          "501": {
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1314,7 +1314,7 @@
                 }
               }
             },
-            "description": "Planned for a later sprint"
+            "description": "Too many attempts"
           }
         },
         "summary": "Log in",
@@ -1377,7 +1377,7 @@
             },
             "description": "Validation error"
           },
-          "501": {
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1385,7 +1385,7 @@
                 }
               }
             },
-            "description": "Planned for a later sprint"
+            "description": "Too many attempts"
           }
         },
         "summary": "Refresh the access token",
@@ -1458,7 +1458,7 @@
             },
             "description": "Validation error"
           },
-          "501": {
+          "429": {
             "content": {
               "application/json": {
                 "schema": {
@@ -1466,7 +1466,7 @@
                 }
               }
             },
-            "description": "Planned for a later sprint"
+            "description": "Too many attempts"
           }
         },
         "summary": "Create an account",

@@ -6,6 +6,8 @@
 # - Günlük $ kotası yük testinde anlamsız; iş adedi kotası `make load` içinde SQL ile açılır.
 # - Langfuse yük testinde kapalı (TELEMETRY_ENABLED=false): servis ayakta değilse her
 #   iş sonunda flush zaman aşımı bekler ve ölçümü bozar.
+# - İstek sınırı kapalı (RATE_LIMIT_ENABLED=false): Locust tek IP'den 20 kullanıcı açar,
+#   IP başına 120/dk sınırı ölçülecek olan API'yi değil sınırı test ederdi.
 # - API --reload olmadan, 2 uvicorn süreciyle (prod'a yakın); worker 2 kopya × max_jobs 10 = 20 iş.
 x-load-env: &load-env
   USE_FAKE_RUNNER: "true"
@@ -13,6 +15,7 @@ x-load-env: &load-env
   DAILY_USER_QUOTA_USD: "1000000"
   LOG_LEVEL: WARNING
   TELEMETRY_ENABLED: "false"
+  RATE_LIMIT_ENABLED: "false"
 
 services:
   api:

@@ -84,7 +84,8 @@ fly secrets set -a mara-staging-api --stage `
   LANGFUSE_HOST="https://mara-staging-langfuse.fly.dev" `
   LANGFUSE_PUBLIC_KEY=<yukarıdaki pk-lf-staging-...> LANGFUSE_SECRET_KEY=<yukarıdaki sk-lf-staging-...> `
   ANTHROPIC_API_KEY=<...> TAVILY_API_KEY=<...> `
-  CORS_ORIGINS="https://mara-staging-web.fly.dev"
+  CORS_ORIGINS="https://mara-staging-web.fly.dev" `
+  JWT_SECRET=<rastgele 48+ karakter: python -c "import secrets; print(secrets.token_urlsafe(48))">
 
 fly tokens create org mara-staging --name github-deploy --expiry 2160h   # 90 gün
 ```
@@ -183,7 +184,8 @@ fly secrets set -a mara-prod-api --stage `
   LANGFUSE_HOST="https://mara-staging-langfuse.fly.dev" LANGFUSE_PUBLIC_KEY=<pk-lf-prod-...> LANGFUSE_SECRET_KEY=<sk-lf-prod-...> `
   ANTHROPIC_API_KEY=<...> TAVILY_API_KEY=<...> `
   SENTRY_DSN=<https://...ingest.sentry.io/...> `
-  CORS_ORIGINS="https://mara-prod-web.fly.dev"
+  CORS_ORIGINS="https://mara-prod-web.fly.dev" `
+  JWT_SECRET=<staging'den FARKLI rastgele 48+ karakter>
 
 fly scale count app=2 worker=2 -a mara-prod-api --yes    # ilk deploy'dan sonra
 fly scale count 2 -a mara-prod-web --yes
