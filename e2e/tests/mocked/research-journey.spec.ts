@@ -16,7 +16,7 @@ test("giriş → araştırma → canlı izleme → rapor → takip sorusu", asyn
     await startResearch(page, QUESTION, "Standart");
     await expect(page).toHaveURL(new RegExp(`/research/${IDS.job}$`));
     const [create] = mockApi.calls("POST /api/v1/research");
-    expect(create.body).toEqual({ question: QUESTION, depth: "standard" });
+    expect(create.body).toEqual({ question: QUESTION, depth: "standard", lang: "tr" });
   });
 
   await test.step("canlı izleme: plan, ajanlar, kaynaklar, akan rapor, maliyet", async () => {
