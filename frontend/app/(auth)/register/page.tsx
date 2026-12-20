@@ -30,7 +30,13 @@ export default function RegisterPage() {
       });
 
       if (!res.ok) {
-        throw new Error(`Kayıt başarısız (${res.status})`);
+        const reason =
+          res.status === 422
+            ? ": e-posta geçerli olmalı ve şifre en az 12 karakter olmalı"
+            : res.status === 409
+              ? ": bu e-posta ile zaten bir hesap var"
+              : "";
+        throw new Error(`Kayıt başarısız (${res.status})${reason}`);
       }
 
       const data = (await res.json()) as {
@@ -112,10 +118,10 @@ export default function RegisterPage() {
               id="reg-password"
               type="password"
               required
-              minLength={6}
+              minLength={12}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="En az 6 karakter"
+              placeholder="En az 12 karakter"
               className="w-full rounded-lg border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary/40"
             />
           </div>

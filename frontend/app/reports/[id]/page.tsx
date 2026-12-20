@@ -7,6 +7,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
+import { ExportButtons } from "@/components/report/ExportButtons";
 import { apiClient, type AskResponse, type ReportResponse } from "@/lib/api/client";
 
 interface ReportSource {
@@ -312,6 +313,11 @@ function ReportDetailContent() {
           </span>
         </div>
         <p className="text-sm text-muted-foreground">Soru: {report.question}</p>
+        <ExportButtons
+          reportId={reportId}
+          markdownContent={report.markdown}
+          title={report.title || report.question}
+        />
       </header>
 
       <HowGeneratedPanel reportId={reportId} partial={Boolean(report.partial)} />

@@ -1,4 +1,5 @@
 import { startMocks } from "@/mocks/browser";
+import { authFetch } from "@/lib/auth";
 import type { paths } from "./schema";
 
 export type CreateResearchBody = NonNullable<
@@ -39,7 +40,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
   // A multipart body needs the browser's own Content-Type (with its boundary).
   const isForm = init?.body instanceof FormData;
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  // authFetch adds the Bearer token and retries once with a refreshed token on 401.
+  const res = await authFetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
       ...(isForm ? {} : { "Content-Type": "application/json" }),

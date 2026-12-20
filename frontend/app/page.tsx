@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { apiClient, type CreateResearchBody } from "@/lib/api/client";
+import { useI18n } from "@/lib/i18n/provider";
 import { HistoryPanel } from "@/components/research/HistoryPanel";
 import { PdfUpload } from "@/components/research/PdfUpload";
 import { AgentPipeline } from "@/components/research/AgentPipeline";
@@ -49,6 +50,7 @@ const SAMPLE_QUESTIONS: {
 
 export default function HomePage() {
   const router = useRouter();
+  const { locale } = useI18n();
   const [question, setQuestion] = useState("");
   const [depth, setDepth] = useState<DepthValue>("standard");
 
@@ -63,7 +65,8 @@ export default function HomePage() {
     e.preventDefault();
     const trimmed = question.trim();
     if (!trimmed) return;
-    createMutation.mutate({ question: trimmed, depth });
+    // The report is written in the language picked with the TR/EN switch.
+    createMutation.mutate({ question: trimmed, depth, lang: locale });
   }
 
   return (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { getAccessToken } from "@/lib/auth";
 
 export type ResearchEventType =
   | "agent_started"
@@ -206,6 +207,11 @@ export function useResearchEvents(
       const params = new URLSearchParams();
       if (lastEventIdRef.current) {
         params.set("last_event_id", lastEventIdRef.current);
+      }
+      // EventSource cannot send an Authorization header; the API also reads ?access_token=.
+      const accessToken = getAccessToken();
+      if (accessToken) {
+        params.set("access_token", accessToken);
       }
       const queryStr = params.toString() ? `?${params.toString()}` : "";
       const url = `${baseUrl}/api/v1/research/${encodeURIComponent(jobId)}/events${queryStr}`;
