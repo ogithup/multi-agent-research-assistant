@@ -90,6 +90,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("S3_SECRET_KEY", "MINIO_ROOT_PASSWORD"),
     )
     S3_BUCKET_UPLOADS: str = "uploads"
+    S3_BUCKET_EXPORTS: str = "exports"  # FR-13: generated Markdown/PDF files
 
     # --- embeddings / long-term memory (S3-RU-1, S3-MU-2) ------------------
     # Local BGE-M3 served by Ollama (`ollama pull bge-m3`).

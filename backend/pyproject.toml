@@ -35,6 +35,8 @@ dependencies = [
     "httpx>=0.28",
     "trafilatura>=2.0",
     "pymupdf>=1.25",
+    # Dışa aktarma (S4-MU-2): rapor Markdown → HTML → PDF
+    "markdown-it-py>=3.0",
     # Gözlemlenebilirlik (langfuse <3: self-hosted langfuse:2 imajıyla uyumlu SDK)
     "langfuse>=2.50,<3",
     "prometheus-client>=0.21",
