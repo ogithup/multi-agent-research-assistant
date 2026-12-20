@@ -1,7 +1,7 @@
 {
   "dataset_name": "sprint1_eval_draft_v0",
   "owner": "macide",
-  "description": "Sprint 1 kapsaminda hazirlanan ilk 10 referans ve alan degerlendirme sorusu.",
+  "description": "Referans ve alan değerlendirme soruları: Sprint 1'de 10 soru, S4'te 30'a tamamlandı (eval_11-eval_30).",
   "questions": [
     {
       "id": "eval_01",
@@ -82,6 +82,166 @@
       "question": "Whisper-large-v3-turbo ve Faster-Whisper (CTranslate2) modellerinin Türkçe konuşma tanıma (WER) ve gerçek zamanlılık faktörü (RTF) değerlerini karşılaştır.",
       "expected_metrics": ["WER", "RTF", "VRAM"],
       "min_sources": 4
+    },
+    {
+      "id": "eval_11",
+      "category": "model_comparison",
+      "language": "tr",
+      "question": "LoRA ve QLoRA ince ayar yöntemlerini GPU bellek ihtiyacı, eğitilebilir parametre sayısı ve model kalitesi açısından karşılaştır.",
+      "expected_metrics": ["GPU Memory", "Trainable Params", "Accuracy"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_12",
+      "category": "systems_performance",
+      "language": "en",
+      "question": "How do FlashAttention and FlashAttention-2 compare in training speedup and GPU FLOPs utilization?",
+      "expected_metrics": ["Speedup", "FLOPs Utilization", "Memory"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_13",
+      "category": "model_comparison",
+      "language": "tr",
+      "question": "Mistral 7B ile Mixtral 8x7B'yi parametre sayısı, aktif parametre, bağlam uzunluğu ve Llama 2 karşısındaki başarım açısından karşılaştır.",
+      "expected_metrics": ["Params", "Active Params", "Context Length", "Benchmarks"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_14",
+      "category": "scaling",
+      "language": "tr",
+      "question": "Kaplan ölçekleme yasaları ile Chinchilla'nın compute-optimal eğitim önerisi model boyutu ve veri miktarı dengesinde nasıl ayrışır?",
+      "expected_metrics": ["Params", "Tokens", "Compute", "MMLU"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_15",
+      "category": "rag_retrieval",
+      "language": "tr",
+      "question": "Açık alan soru-cevapta yoğun geri getirme (DPR) ile BM25'i alan içi ve sıfır-atış (zero-shot) başarım açısından karşılaştır.",
+      "expected_metrics": ["Top-20 Accuracy", "nDCG@10", "Zero-shot"],
+      "min_sources": 4
+    },
+    {
+      "id": "eval_16",
+      "category": "rag_retrieval",
+      "language": "en",
+      "question": "Compare ColBERTv2 late-interaction retrieval with single-vector dense retrieval in quality and index size.",
+      "expected_metrics": ["nDCG@10", "Index Size", "Latency"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_17",
+      "category": "database_vector",
+      "language": "tr",
+      "question": "HNSW grafik tabanlı ANN araması ile FAISS'in GPU tabanlı benzerlik aramasını ölçeklenebilirlik ve hız açısından karşılaştır.",
+      "expected_metrics": ["Recall", "QPS", "Build Time"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_18",
+      "category": "systems_performance",
+      "language": "tr",
+      "question": "vLLM'in PagedAttention yaklaşımı LLM sunumunda KV önbellek kullanımı ve verim (throughput) açısından FasterTransformer ve Orca'ya göre ne kazandırır?",
+      "expected_metrics": ["Throughput", "KV Cache Waste", "Latency"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_19",
+      "category": "alignment",
+      "language": "en",
+      "question": "How does Direct Preference Optimization (DPO) compare with PPO-based RLHF in complexity, stability and alignment quality?",
+      "expected_metrics": ["Win Rate", "Stability", "Compute"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_20",
+      "category": "agents",
+      "language": "tr",
+      "question": "ReAct ve Toolformer yaklaşımlarını LLM'lerin araç kullanımı, gereken örnek sayısı ve başarım açısından karşılaştır.",
+      "expected_metrics": ["Success Rate", "Few-shot Examples", "Tools"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_21",
+      "category": "rag_retrieval",
+      "language": "tr",
+      "question": "Self-RAG, sabit sayıda pasaj getiren standart RAG'e göre olgusal doğruluk ve atıf doğruluğunda nasıl bir fark yaratır?",
+      "expected_metrics": ["Factuality", "Citation Accuracy", "Accuracy"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_22",
+      "category": "long_context",
+      "language": "en",
+      "question": "Do long-context language models use information in the middle of their context as well as at the beginning or end?",
+      "expected_metrics": ["Accuracy by Position"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_23",
+      "category": "rag_retrieval",
+      "language": "tr",
+      "question": "Çok dilli (Türkçe dahil) bir RAG sistemi için BGE-M3 embedding modeli neler sunar ve embedding modelleri MTEB gibi kıyaslamalarda nasıl değerlendirilir?",
+      "expected_metrics": ["Languages", "Max Tokens", "Retrieval Modes"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_24",
+      "category": "evaluation",
+      "language": "tr",
+      "question": "RAG sistemlerini değerlendirmede RAGAS'ın referanssız metrikleri ile LLM-as-a-Judge yaklaşımını karşılaştır.",
+      "expected_metrics": ["Faithfulness", "Context Relevance", "Human Agreement"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_25",
+      "category": "model_comparison",
+      "language": "tr",
+      "question": "Telefonda çalışabilen küçük dil modeli Phi-3-mini, Mixtral 8x7B ve GPT-3.5 ile başarım ve boyut açısından nasıl kıyaslanır?",
+      "expected_metrics": ["Params", "MMLU", "MT-bench"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_26",
+      "category": "model_comparison",
+      "language": "en",
+      "question": "How does LLaMA-13B compare with GPT-3 175B, and what training data did LLaMA use?",
+      "expected_metrics": ["Params", "Benchmarks", "Training Data"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_27",
+      "category": "speech",
+      "language": "tr",
+      "question": "Whisper'ın zayıf denetimli büyük ölçekli eğitimi, ince ayar yapılmış (fully supervised) ASR modellerine göre sıfır-atışta ne kadar rekabetçidir?",
+      "expected_metrics": ["WER", "Training Hours", "Zero-shot"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_28",
+      "category": "vision",
+      "language": "tr",
+      "question": "Vision Transformer (ViT), görüntü sınıflandırmada evrişimli ağlara (CNN) göre veri ihtiyacı ve eğitim maliyeti açısından nasıl konumlanır?",
+      "expected_metrics": ["Top-1 Accuracy", "Pretraining Data", "Compute"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_29",
+      "category": "vision",
+      "language": "en",
+      "question": "What dataset scale and zero-shot capability does the Segment Anything Model (SAM) offer for image segmentation?",
+      "expected_metrics": ["Masks", "Images", "Zero-shot"],
+      "min_sources": 3
+    },
+    {
+      "id": "eval_30",
+      "category": "systems_performance",
+      "language": "tr",
+      "question": "Spekülatif kod çözme (speculative decoding) büyük dil modellerinde çıkarımı nasıl hızlandırır ve çıktı dağılımını değiştirir mi?",
+      "expected_metrics": ["Speedup", "Output Quality"],
+      "min_sources": 3
     }
   ]
 }
