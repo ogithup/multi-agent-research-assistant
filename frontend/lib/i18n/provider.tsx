@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 import { DICTIONARY, Locale } from "./dictionary";
 
 const LOCALE_STORAGE_KEY = "mara_locale";
@@ -17,30 +17,39 @@ const I18nContext = createContext<I18nContextValue>({
   t: DICTIONARY.tr,
 });
 
+// The saved choice lives in localStorage. useSyncExternalStore renders "tr" on the server
+// and during hydration, then switches to the saved locale, so markup never mismatches.
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot(): Locale {
+  return window.localStorage.getItem(LOCALE_STORAGE_KEY) === "en" ? "en" : "tr";
+}
+
+function getServerSnapshot(): Locale {
+  return "tr";
+}
+
 export function I18nProvider({ children }: { children: React.ReactNode }) {
-  const [locale, setLocaleState] = useState<Locale>(() => {
-    if (typeof window === "undefined") return "tr";
-    const saved = window.localStorage.getItem(LOCALE_STORAGE_KEY);
-    return saved === "en" ? "en" : "tr";
-  });
+  const locale = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   useEffect(() => {
-    if (typeof document !== "undefined") {
-      document.documentElement.lang = locale;
-    }
+    document.documentElement.lang = locale;
   }, [locale]);
 
   function setLocale(next: Locale) {
-    setLocaleState(next);
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
-    }
+    window.localStorage.setItem(LOCALE_STORAGE_KEY, next);
+    listeners.forEach((listener) => listener());
   }
 
   return (
-    <I18nContext.Provider
-      value={{ locale, setLocale, t: DICTIONARY[locale] }}
-    >
+    <I18nContext.Provider value={{ locale, setLocale, t: DICTIONARY[locale] }}>
       {children}
     </I18nContext.Provider>
   );

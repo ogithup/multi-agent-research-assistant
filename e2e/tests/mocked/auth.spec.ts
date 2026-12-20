@@ -38,7 +38,7 @@ test("kayıt olan kullanıcı oturum açmış olarak ayarlara geçer", async ({ 
   await page.goto("/register");
   await page.getByPlaceholder("Ad Soyad").fill("E2E Kullanıcı");
   await page.getByPlaceholder("ornek@alanadi.com").fill("yeni@mara.test");
-  await page.getByPlaceholder("En az 6 karakter").fill(USER.password);
+  await page.getByPlaceholder("En az 12 karakter").fill(USER.password);
   await page.getByRole("button", { name: "Hesap Oluştur" }).click();
 
   await expect(page).toHaveURL(/\/settings$/);

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Inter } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { LanguageToggle } from "@/components/common/LanguageToggle";
 import { BrandMark } from "@/components/brand-mark";
 import "./globals.css";
 
@@ -50,6 +51,7 @@ export default function RootLayout({
                 >
                   Geçmiş
                 </Link>
+                <LanguageToggle className="mr-1" />
                 <ThemeToggle />
               </nav>
             </div>
