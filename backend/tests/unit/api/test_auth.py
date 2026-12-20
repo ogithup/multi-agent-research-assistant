@@ -21,7 +21,7 @@ from app.models import User
 from app.services.fake_runner import run_research as fake_run_research
 
 EMAIL = "Ada@Example.com"
-PASSWORD = "dogru-sifre-123"
+PASSWORD = "dogru-sifre-123"  # gitleaks:allow (test-only password)
 
 
 @pytest.fixture
