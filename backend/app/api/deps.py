@@ -102,6 +102,19 @@ def get_storage(request: Request) -> ObjectStorage:
 Storage = Annotated[ObjectStorage, Depends(get_storage)]
 
 
+def get_export_storage(request: Request) -> ObjectStorage:
+    """Export files (FR-13), ``exports`` bucket; tests preset ``app.state.export_storage``."""
+    storage: ObjectStorage | None = getattr(request.app.state, "export_storage", None)
+    if storage is None:
+        settings: Settings = request.app.state.settings
+        storage = MinioStorage.from_settings(settings, bucket=settings.S3_BUCKET_EXPORTS)
+        request.app.state.export_storage = storage
+    return storage
+
+
+ExportStorage = Annotated[ObjectStorage, Depends(get_export_storage)]
+
+
 def get_answerer(request: Request) -> Answerer:
     """Follow-up answerer (FR-14); tests preset ``app.state.answerer``."""
     answerer: Answerer | None = getattr(request.app.state, "answerer", None)

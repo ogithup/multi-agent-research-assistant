@@ -214,8 +214,7 @@ async def test_invalid_uuid_is_422(client: httpx.AsyncClient) -> None:
     assert response.status_code == 422
 
 
-async def test_later_sprint_endpoints_return_501(client: httpx.AsyncClient) -> None:
-    # Plan approval shipped in S3-MU-3; export is still a stub until S4-MU-2.
+async def test_export_of_unknown_report_is_404(client: httpx.AsyncClient) -> None:
+    # Export shipped in S4-MU-2 (tests/unit/api/test_export.py); no 501 stubs remain.
     response = await client.get(f"/api/v1/reports/{uuid.uuid4()}/export")
-    assert response.status_code == 501
-    assert response.json()["error"]["code"] == "NOT_IMPLEMENTED"
+    assert response.status_code == 404

@@ -1857,16 +1857,6 @@
               }
             },
             "description": "Validation error"
-          },
-          "501": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            },
-            "description": "Planned for a later sprint"
           }
         },
         "summary": "Export as PDF or Markdown — FR-13",

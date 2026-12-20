@@ -1,7 +1,6 @@
 """Report endpoints (FR-12..14, FR-17, FR-20).
 
-GET /reports, GET /reports/{id} and DELETE /reports/{id} are implemented
-(S1-MU-3, S2-MU-3); the rest are contract stubs.
+History, report, delete (S1-MU-3, S2-MU-3), ask and trace (S3-MU-3), export (S4-MU-2).
 """
 
 from __future__ import annotations
@@ -9,17 +8,17 @@ from __future__ import annotations
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
 from app.api.deps import (
     ERROR_RESPONSES,
     NOT_IMPLEMENTED_RESPONSE,
     CurrentUser,
     DbSession,
+    ExportStorage,
     get_answerer,
     get_retriever,
 )
-from app.core.errors import NotImplementedYetError
 from app.rag.retriever import HybridRetriever
 from app.schemas.common import Page
 from app.schemas.report import (
@@ -30,7 +29,7 @@ from app.schemas.report import (
     ReportRead,
     ReportTrace,
 )
-from app.services import followup_service, report_service, trace_service
+from app.services import export_service, followup_service, report_service, trace_service
 from app.services.followup_service import Answerer
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -105,11 +104,25 @@ async def ask_report(
             },
         },
         **ERROR_RESPONSES,
-        **NOT_IMPLEMENTED_RESPONSE,
     },
 )
-async def export_report(id: uuid.UUID, format: ExportFormat = "md") -> None:
-    raise NotImplementedYetError("Ships in S4-MU-2")
+async def export_report(
+    id: uuid.UUID,
+    session: DbSession,
+    user: CurrentUser,
+    storage: ExportStorage,
+    format: ExportFormat = "md",
+) -> Response:
+    report = await report_service.get_report(session, user, id)
+    file = await export_service.export_report(report, user.id, format, storage)
+    return Response(
+        content=file.content,
+        media_type=file.content_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{file.filename}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @router.get(

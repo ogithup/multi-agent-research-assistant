@@ -1,4 +1,4 @@
-"""Private object storage for uploads (MinIO locally, S3 in prod) — FR-09, S3-MU-2.
+"""Private object storage (MinIO locally, S3 in prod): uploads (FR-09) and exports (FR-13).
 
 Objects are never served directly: only the API reads them back for indexing.
 """
@@ -38,12 +38,12 @@ class MinioStorage:
         self._bucket_ready = False
 
     @classmethod
-    def from_settings(cls, settings: Settings) -> MinioStorage:
+    def from_settings(cls, settings: Settings, bucket: str | None = None) -> MinioStorage:
         return cls(
             settings.S3_ENDPOINT_URL,
             settings.S3_ACCESS_KEY,
             settings.S3_SECRET_KEY,
-            settings.S3_BUCKET_UPLOADS,
+            bucket or settings.S3_BUCKET_UPLOADS,
         )
 
     async def _ensure_bucket(self) -> None:
