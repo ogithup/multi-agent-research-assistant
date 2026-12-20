@@ -5,7 +5,14 @@ title = "multi-agent-research-assistant"
 useDefault = true
 
 [allowlist]
-description = "LLM kasetleri: 'key' alani istemin hash'i, sir degil (generic-api-key yanlis alarmi)"
+description = "Yanlis alarmlar: LLM kasetlerindeki 'key' alani (istemin hash'i) ve testlerdeki sahte sifreler"
 paths = [
   '''backend/tests/integration/cassettes/.*\.json$''',
+]
+# Birim/E2E testlerindeki, hicbir yerde gecerli olmayan test sifreleri (S4-MU-1).
+# Commit gecmisinde kaldiklari icin satir ici "gitleaks:allow" yetmez; deger listelenir.
+regexes = [
+  '''^dogru-sifre-123$''',
+  '''^sifre-123456$''',
+  '''^e2e-sifre-123$''',
 ]

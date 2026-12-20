@@ -9,7 +9,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Annotated, Literal
 
-from pydantic import AliasChoices, Field, field_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 Environment = Literal["local", "dev", "test", "staging", "prod"]
@@ -49,9 +49,26 @@ class Settings(BaseSettings):
     DATABASE_ECHO: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
 
-    # --- research jobs (Sprint 1: in-process BackgroundTasks) --------------
-    # Fixed developer account used until auth ships (S4-MU-1).
+    # --- auth (S4-MU-1, FR-18, NFR-10) -----------------------------------------
+    # HS256 signing key. Required (>= 32 chars) when ENV is staging or prod.
+    JWT_SECRET: str = "dev-only-insecure-jwt-secret-change-me"  # noqa: S105
+    JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
+    ACCESS_TOKEN_MINUTES: int = Field(default=15, ge=1, le=24 * 60)
+    REFRESH_TOKEN_DAYS: int = Field(default=7, ge=1, le=90)
+    # Requests without a token get 401. Unset: on in staging/prod, off elsewhere
+    # (local/dev/test keep acting as DEV_USER_EMAIL so the UI and tests work unchanged).
+    AUTH_REQUIRED: bool | None = None
+    # Developer account used for tokenless requests while AUTH_REQUIRED is off.
     DEV_USER_EMAIL: str = "dev@mara.local"
+
+    # --- rate limit (slowapi) ------------------------------------------------------
+    RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_DEFAULT: str = "120/minute"  # every endpoint, per client IP
+    RATE_LIMIT_AUTH: str = "10/minute"  # register / login / refresh, per client IP
+    # Unset: Redis (REDIS_URL) so limits hold across API replicas; memory:// in tests.
+    RATE_LIMIT_STORAGE_URL: str | None = None
+
+    # --- research jobs ------------------------------------------------------------
     # true: deterministic fake pipeline, no LLM/search API keys needed (UI work, demos).
     USE_FAKE_RUNNER: bool = False
     JOB_TIMEOUT_SECONDS: float = Field(default=600, gt=0)
@@ -92,9 +109,44 @@ class Settings(BaseSettings):
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
+    @field_validator("AUTH_REQUIRED", "RATE_LIMIT_STORAGE_URL", mode="before")
+    @classmethod
+    def _blank_is_unset(cls, value: object) -> object:
+        # .env.example leaves these empty ("KEY=") to mean "use the default".
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("JWT_SECRET", mode="before")
+    @classmethod
+    def _blank_secret_is_dev_default(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return "dev-only-insecure-jwt-secret-change-me"
+        return value
+
+    @model_validator(mode="after")
+    def _check_jwt_secret(self) -> Settings:
+        if self.ENV in ("staging", "prod") and (
+            len(self.JWT_SECRET) < 32 or self.JWT_SECRET.startswith("dev-only")
+        ):
+            raise ValueError(
+                "JWT_SECRET must be set to a random value of 32+ chars in staging/prod"
+            )
+        return self
+
     @property
     def is_production(self) -> bool:
         return self.ENV == "prod"
+
+    @property
+    def auth_required(self) -> bool:
+        if self.AUTH_REQUIRED is not None:
+            return self.AUTH_REQUIRED
+        return self.ENV in ("staging", "prod")
+
+    @property
+    def rate_limit_storage(self) -> str:
+        if self.RATE_LIMIT_STORAGE_URL:
+            return self.RATE_LIMIT_STORAGE_URL
+        return "memory://" if self.ENV == "test" else self.REDIS_URL
 
 
 @lru_cache

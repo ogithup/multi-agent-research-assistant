@@ -25,9 +25,12 @@ kill_timeout = "30s"          # worker çalışan job'u checkpoint'leyip bıraks
   TELEMETRY_ENABLED = "true"
   FEATURE_CRITIC = "false"
   FEATURE_MEMORY = "false"
+  # S4-MU-1: frontend her istekte token gönderene kadar (Ezgi'nin issue'su) false; sonra
+  # bu satırı silin, staging/prod'da varsayılan true'dur (tokensız istek 401).
+  AUTH_REQUIRED = "false"
   WORKER_METRICS_PORT = "9100"
   # Gizli değerler (fly secrets): DATABASE_URL, REDIS_URL, ANTHROPIC_API_KEY, TAVILY_API_KEY,
-  # LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, CORS_ORIGINS, SENTRY_DSN
+  # LANGFUSE_HOST, LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, CORS_ORIGINS, SENTRY_DSN, JWT_SECRET
   # Bütçe: job başına istekteki max_budget_usd (varsayılan 1 $, şema tavanı 5 $).
 
 [processes]

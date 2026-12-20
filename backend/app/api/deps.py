@@ -9,7 +9,8 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings
-from app.core.errors import ErrorResponse
+from app.core.errors import ErrorResponse, UnauthorizedError
+from app.core.security import decode_token
 from app.db.session import Database
 from app.llm import LLMGateway
 from app.models import User
@@ -48,12 +49,33 @@ async def get_db(db: Annotated[Database, Depends(get_database)]) -> AsyncIterato
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 
-async def get_current_user(session: DbSession, settings: AppSettings) -> User:
-    """Sprints 1-3: every request acts as the fixed developer user.
+def _bearer_token(request: Request) -> str | None:
+    """Access token from ``Authorization: Bearer`` or, for EventSource (which cannot
+    send headers), the ``access_token`` query parameter."""
+    header = request.headers.get("authorization", "")
+    scheme, _, value = header.partition(" ")
+    if scheme.lower() == "bearer" and value.strip():
+        return value.strip()
+    token = request.query_params.get("access_token")
+    return token.strip() if token and token.strip() else None
 
-    Replaced by JWT authentication in S4-MU-1 without changing the routers.
+
+async def get_current_user(request: Request, session: DbSession, settings: AppSettings) -> User:
+    """FR-18 / S4-MU-1: the user of the access token.
+
+    Without a token: 401 when AUTH_REQUIRED (staging/prod by default); otherwise the
+    developer account, so local work, the UI and the tests keep running unchanged.
     """
-    return await get_or_create_user(session, settings.DEV_USER_EMAIL)
+    token = _bearer_token(request)
+    if token is None:
+        if settings.auth_required:
+            raise UnauthorizedError()
+        return await get_or_create_user(session, settings.DEV_USER_EMAIL)
+    user_id = decode_token(token, "access", settings)
+    user = await session.get(User, user_id)
+    if user is None:  # deleted account (DELETE /me) or a token from another database
+        raise UnauthorizedError("Invalid token", code="INVALID_TOKEN")
+    return user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
@@ -117,6 +139,9 @@ def get_retriever(request: Request, user: CurrentUser) -> HybridRetriever | None
 ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     404: {"model": ErrorResponse, "description": "Not found"},
     422: {"model": ErrorResponse, "description": "Validation error"},
+}
+UNAUTHORIZED_RESPONSE: dict[int | str, dict[str, object]] = {
+    401: {"model": ErrorResponse, "description": "Missing, invalid or expired access token"},
 }
 NOT_IMPLEMENTED_RESPONSE: dict[int | str, dict[str, object]] = {
     501: {"model": ErrorResponse, "description": "Planned for a later sprint"},

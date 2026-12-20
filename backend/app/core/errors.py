@@ -50,14 +50,27 @@ class AppError(Exception):
         code: str | None = None,
         status_code: int | None = None,
         details: dict[str, Any] | list[Any] | None = None,
+        headers: dict[str, str] | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
+        self.headers = headers
         if code is not None:
             self.code = code
         if status_code is not None:
             self.status_code = status_code
         self.details = details
+
+
+class UnauthorizedError(AppError):
+    """FR-18: missing, invalid or expired credentials."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "UNAUTHORIZED"
+
+    def __init__(self, message: str = "Authentication required", **kwargs: Any) -> None:
+        kwargs.setdefault("headers", {"WWW-Authenticate": "Bearer"})
+        super().__init__(message, **kwargs)
 
 
 class NotFoundError(AppError):
@@ -130,7 +143,7 @@ def _envelope(
 
 async def _app_error_handler(_: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
-    return _envelope(exc.status_code, exc.code, exc.message, exc.details)
+    return _envelope(exc.status_code, exc.code, exc.message, exc.details, headers=exc.headers)
 
 
 async def _http_error_handler(_: Request, exc: Exception) -> JSONResponse:
