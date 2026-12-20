@@ -18,6 +18,7 @@ from app.api.v1 import build_api_router
 from app.core import ratelimit
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
+from app.core.headers import SecurityHeadersMiddleware
 from app.core.logging import REQUEST_ID_HEADER, RequestContextMiddleware, configure_logging
 from app.core.openapi import install as install_openapi
 from app.db.session import Database
@@ -62,8 +63,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         debug=settings.DEBUG,
         lifespan=lifespan,
         # Same URLs as the Makefile / README: http://localhost:8000/docs
-        openapi_url="/openapi.json",
-        docs_url="/docs",
+        # Not published in prod (ASVS 4.3.1); the contract lives in docs/api/openapi.json.
+        openapi_url=None if settings.is_production else "/openapi.json",
+        docs_url=None if settings.is_production else "/docs",
         redoc_url=None,
     )
     app.state.settings = settings
@@ -76,12 +78,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     ratelimit.install(app, settings)
     app.add_middleware(RequestContextMiddleware)
     app.add_middleware(
+        SecurityHeadersMiddleware,
+        api_prefix=settings.API_V1_PREFIX,
+        hsts=settings.ENV in ("staging", "prod"),
+    )
+    # Tokens travel in the Authorization header (no cookies), so no credentials mode.
+    app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.CORS_ORIGINS,
-        allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        expose_headers=[REQUEST_ID_HEADER],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Last-Event-ID", REQUEST_ID_HEADER],
+        expose_headers=[REQUEST_ID_HEADER, "Content-Disposition", "Retry-After"],
+        max_age=600,
     )
     register_exception_handlers(app)
     app.include_router(build_api_router(), prefix=settings.API_V1_PREFIX)

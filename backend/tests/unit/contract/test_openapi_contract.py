@@ -33,6 +33,8 @@ EXPECTED_OPERATIONS = {
     ("post", "/api/v1/uploads"),
     ("get", "/api/v1/health"),
     ("get", "/api/v1/metrics"),
+    ("get", "/api/v1/me"),  # S4-MU-3
+    ("delete", "/api/v1/me"),  # S4-MU-3, KVKK erasure
 }
 
 SSE_EVENTS = {

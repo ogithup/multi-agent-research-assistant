@@ -445,6 +445,45 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "MeRead": {
+        "additionalProperties": false,
+        "description": "GET /me — the signed-in account.",
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "memory_on": {
+            "description": "FR-19: past reports may inform new plans",
+            "title": "Memory On",
+            "type": "boolean"
+          },
+          "quota": {
+            "description": "Research jobs allowed per rolling 24 h",
+            "title": "Quota",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "created_at",
+          "quota",
+          "memory_on"
+        ],
+        "title": "MeRead",
+        "type": "object"
+      },
       "Page_ReportListItem_": {
         "additionalProperties": false,
         "properties": {
@@ -525,7 +564,7 @@
           },
           "password": {
             "maxLength": 128,
-            "minLength": 8,
+            "minLength": 12,
             "title": "Password",
             "type": "string"
           }
@@ -1493,6 +1532,80 @@
         "summary": "Liveness and dependency check",
         "tags": [
           "system"
+        ]
+      }
+    },
+    "/api/v1/me": {
+      "delete": {
+        "description": "Deletes the user, every research job, report, upload and export immediately. Requires a real access token: the developer account used when AUTH_REQUIRED is off can not be deleted without one.",
+        "operationId": "delete_me_api_v1_me_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Validation error"
+          }
+        },
+        "summary": "Delete the account and all its data — KVKK / NFR-13",
+        "tags": [
+          "account"
+        ]
+      },
+      "get": {
+        "operationId": "get_me_api_v1_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Missing, invalid or expired access token"
+          }
+        },
+        "summary": "The current account",
+        "tags": [
+          "account"
         ]
       }
     },

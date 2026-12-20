@@ -84,7 +84,7 @@ jobs:
       TELEMETRY_ENABLED: "false"
       APP_ENV: test
       # Kapsam eşiği (NFR-15 hedefi %70). Sprint 1'de 0, Sprint 3'te 70'e çekilecek.
-      COVERAGE_MIN: "0"
+      COVERAGE_MIN: "70"   # S4-MU-3: API test kapsamı ≥ %70 (NFR-15)
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7

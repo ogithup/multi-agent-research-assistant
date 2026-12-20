@@ -14,7 +14,8 @@ Email = Annotated[
 
 class RegisterRequest(APIModel):
     email: Email
-    password: str = Field(min_length=8, max_length=128)
+    # OWASP ASVS L1 2.1.1/2.1.2: at least 12 characters, long passphrases allowed.
+    password: str = Field(min_length=12, max_length=128)
 
 
 class LoginRequest(APIModel):
